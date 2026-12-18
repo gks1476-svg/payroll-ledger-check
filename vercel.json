@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/급여대장_검증도구.html" }
+  ]
+}
