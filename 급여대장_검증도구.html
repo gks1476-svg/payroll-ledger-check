@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>급여 대장 검증 도구 (시제품)</title>
+<style>
+/* 화면 규칙 (안 A 단계별 화면): 글자 16px 이상 · 누르는 곳 48px 이상 · 한 줄 배치(PC에서 카드만 두 줄) · 넓은 표는 휴대전화에서 카드로 쌓기 */
+:root{--bg:#f5f6f8;--card:#fff;--line:#d5dae0;--ink:#1f2329;--mute:#4f5660;--pri:#1d4e89;--pri2:#e8eff8;
+--err:#b71c1c;--errbg:#fdecea;--sus:#7a5600;--susbg:#fff4d6;--ok:#2e6b31;--okbg:#e8f4ea;--navh:56px}
+*{box-sizing:border-box}
+body{margin:0;font-family:"맑은 고딕","Malgun Gothic",sans-serif;font-size:16px;line-height:1.55;color:var(--ink);background:var(--bg)}
+header{background:var(--pri);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;font-weight:700}
+header h1 small{font-weight:400;font-size:16px;opacity:.85}
+.badge{font-size:16px}
+/* 단계 표시 */
+nav.steps{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav.steps button{flex:1;min-height:var(--navh);border:0;background:none;font:inherit;color:var(--mute);cursor:pointer;border-bottom:4px solid transparent;padding:4px 6px}
+nav.steps button.on{color:var(--pri);border-bottom-color:var(--pri);font-weight:700}
+nav.steps button.done:not(.on){color:var(--ok)}
+nav.steps .n{display:inline-block;min-width:24px;padding:0 6px;border-radius:12px;background:#eceff3;margin-left:4px;color:var(--ink);font-weight:400}
+main{padding:16px;max-width:960px;margin:0 auto}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+h2{font-size:20px;margin:0 0 12px}
+.card h3,h3{font-size:18px;margin:16px 0 8px}
+.lead{margin:0 0 12px;color:var(--mute)}
+.hint{color:var(--mute);font-size:16px;line-height:1.6}
+.back{margin:0 0 12px}
+/* 파일 넣는 줄 */
+.drops{display:grid;gap:10px}
+.drop{border:2px dashed #8b95a1;border-radius:8px;padding:12px;background:#fff;display:grid;grid-template-columns:1fr auto;grid-template-areas:"t b" "r b" "s s";gap:2px 12px;align-items:center}
+.drop.over{border-color:var(--pri);background:var(--pri2)}
+.drop .t{grid-area:t;font-weight:700}
+.drop .req{grid-area:r;color:var(--mute)}
+.drop .row{grid-area:b}
+.drop .st{grid-area:s;margin-top:4px}
+.drop.loaded{border-style:solid;border-color:var(--line);grid-template-areas:"t b" "s s"}
+.drop.loaded .req{display:none}
+.st.ok{color:var(--ok)}.st.bad{color:var(--err)}.st.warn{color:var(--sus)}
+/* 버튼·입력 */
+button.b{font:inherit;min-height:48px;border:1px solid var(--pri);color:var(--pri);background:#fff;border-radius:8px;padding:0 18px;cursor:pointer;font-weight:700}
+button.b:hover{background:var(--pri2)}
+button.p{background:var(--pri);border-color:var(--pri);color:#fff}
+button.p:hover{background:#163e6e}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+button.wide{width:100%}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stack-row{display:grid;gap:10px}
+input.w,select,.set input[type=text],.set input[type=number],.set input[type=month],input[type=month],input[type=date]{font:inherit;min-height:48px;padding:0 12px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff}
+input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--pri)}
+label.chk{display:inline-flex;gap:8px;align-items:center;min-height:48px;cursor:pointer}
+.field{display:grid;gap:6px;margin:12px 0}
+.field>span{font-weight:700}
+/* 요약 숫자 */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.kpi .l{color:var(--mute)}.kpi .v{font-size:24px;font-weight:700}
+.kpi.e .v{color:var(--err)}.kpi.s .v{color:var(--sus)}.kpi.o .v{color:var(--ok)}
+.progress{height:12px;background:#dde3ea;border-radius:6px;overflow:hidden;margin:4px 0 14px}
+.progress i{display:block;height:100%;background:var(--ok)}
+/* 카드 목록 (오류·의심 항목, 직원별 결과) */
+.cards{display:grid;gap:12px}
+.icard{background:#fff;border:1px solid var(--line);border-left:6px solid var(--line);border-radius:8px;padding:14px}
+.icard.오류{border-left-color:var(--err)}.icard.의심{border-left-color:#d4a017}.icard.정상{border-left-color:var(--ok)}
+.icard.done{border-left-color:var(--ok)}
+.icard .top{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-bottom:8px}
+.icard .top .no{color:var(--mute)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kv dd.bad{color:var(--err);font-weight:700}.kv dd.sus{color:var(--sus);font-weight:700}
+.kv .expl{display:block;color:var(--err);font-weight:400}
+.calc{background:var(--pri2);border-radius:6px;padding:8px 10px;margin:8px 0}
+.why{margin:8px 0 0}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px}
+.choices button{font:inherit;min-height:48px;border:1px solid var(--pri);color:var(--pri);background:#fff;border-radius:8px;padding:4px 8px;cursor:pointer}
+.choices button[aria-pressed="true"]{background:var(--pri);color:#fff;font-weight:700}
+.lbl{display:block;font-weight:700;color:var(--mute);margin-top:6px}
+/* 표 */
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#f0f2f5;font-weight:700}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.bad{background:var(--errbg)}td.sus{background:var(--susbg)}
+.pill{display:inline-block;padding:0 10px;border-radius:12px;font-weight:700;white-space:nowrap;line-height:28px}
+.pill.오류{background:var(--errbg);color:var(--err)}.pill.의심{background:var(--susbg);color:var(--sus)}.pill.정상{background:var(--okbg);color:var(--ok)}.pill.미검증{background:#eceff3;color:var(--mute)}
+/* 기준 설정: 이름 → 입력 → 설명 순서로 한 줄씩 */
+.set{display:grid;grid-template-columns:1fr;gap:4px}
+.set label{font-weight:700;margin-top:10px}
+.set .d{color:var(--mute)}
+.ex{background:#fff8e1;color:#7a5600;border:1px solid #f0d58c;border-radius:4px;padding:0 6px;margin-left:6px;font-weight:400}
+.alias td input{width:100%;font:inherit;min-height:48px;padding:0 12px;border:1px solid var(--line);border-radius:8px}
+.warnbox{background:#fff8e1;border:1px solid #f0d58c;border-radius:8px;padding:12px;color:#5c4300;line-height:1.6}
+.sign{border-collapse:collapse;width:auto;margin-left:auto}
+.sign td,.sign th{width:90px;text-align:center}
+.sign td{height:56px}
+.empty{padding:24px 16px;text-align:center;color:var(--mute)}
+.msg{position:fixed;right:16px;bottom:16px;background:#263238;color:#fff;padding:12px 16px;border-radius:8px;display:none;z-index:20;max-width:420px}
+.tw{overflow:auto}
+@media (min-width:760px){
+ .cards,.drops{grid-template-columns:1fr 1fr}
+ .kpis{grid-template-columns:repeat(6,1fr)}
+ .stack-row{grid-template-columns:1fr 1fr}
+}
+/* 넓은 표: 휴대전화 폭에서는 한 줄을 카드 하나로 쌓음 */
+@media screen and (max-width:759px){
+ main{padding:12px}
+ .drop{grid-template-areas:"t b" "r r" "s s"}
+ .msg{left:12px;right:12px;max-width:none}
+ table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
+ table.stack{background:none}
+ table.stack tr.hd{display:none}
+ table.stack tr{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:6px 0}
+ table.stack td{border:0;display:grid;grid-template-columns:7.5em 1fr;gap:8px;padding:6px 12px;text-align:left}
+ table.stack td::before{content:attr(data-label);font-weight:700;color:var(--mute)}
+ table.stack td.num{text-align:left}
+ .sign{margin:12px 0 0}
+}
+@media print{
+ header,nav,.noprint{display:none!important}
+ body{background:#fff}main{padding:0;max-width:none}
+ section{display:none!important}section#tab-check{display:block!important}
+ .card{border:0;padding:0}
+}
+</style>
+</head>
+<body>
+<header>
+ <h1>급여 대장 검증 도구 <small>시제품</small></h1>
+ <span class="badge" id="hdrMonth"></span>
+</header>
+<nav class="steps" aria-label="단계">
+ <button data-tab="load" class="on">1 자료</button>
+ <button data-tab="issue">2 확인 <span class="n" id="nIss">-</span></button>
+ <button data-tab="check">3 내려받기</button>
+</nav>
+<main>
+
+<!-- 1단계: 자료 넣고 검증 -->
+<section id="tab-load" class="on">
+ <p class="lead" id="purpose">급여 담당자가 매월 하루 걸리던 급여 대장 육안 검증을, 발령·봉급표·공제 기준과 자동으로 대조해 의심 항목만 확인하도록 줄입니다.</p>
+ <div class="card">
+  <h2>검증할 파일을 넣어 주세요</h2>
+  <p class="hint">엑셀(.xlsx)이나 CSV 파일을 각 줄에 끌어다 놓거나 [파일 고르기]를 누르세요. 파일은 이 PC 밖으로 보내지 않습니다.</p>
+  <div class="drops" id="drops"></div>
+  <label class="field"><span>대상 월</span><input type="month" id="monthQuick"></label>
+  <button class="b p wide" id="btnRun" disabled>검증 실행</button>
+  <p class="hint" id="runHint" style="margin:8px 0 0">급여 대장, 발령 내역, 봉급표를 넣으면 실행할 수 있습니다.</p>
+  <div id="monthWarn" class="warnbox" style="display:none;margin-top:12px"></div>
+  <div id="typeBox" style="display:none;margin-top:14px"></div>
+  <p class="hint" style="margin-bottom:0">구 엑셀 .xls 파일은 엑셀에서 <b>다른 이름으로 저장 → Excel 통합 문서(.xlsx)</b>로 바꿔서 넣어 주세요. 파일은 이 PC의 브라우저 안에서만 읽고 어디에도 보내지 않습니다.</p>
+ </div>
+ <div class="card">
+  <h2>계산 기준</h2>
+  <p class="hint" style="margin-top:0">봉급표 절사 단위, 공제 요율, 발령 구분 낱말, 열 이름을 보거나 바꿉니다.</p>
+  <button class="b wide" data-go="rule">기준 설정 보기·바꾸기</button>
+ </div>
+ <div class="card">
+  <h2>처음 써 보시나요?</h2>
+  <p class="hint" style="margin-top:0">가명으로 만든 예시 자료(24명, 오류·의심 사례 포함)로 바로 체험하거나, 예시 입력 파일을 내려받아 양식을 확인할 수 있습니다.</p>
+  <div class="stack-row"><button class="b" id="btnSample">예시 자료로 체험하기</button><button class="b" id="btnSampleDl">예시 입력 파일 내려받기</button></div>
+ </div>
+ <div class="card" id="colCheckCard" style="display:none">
+  <h2>필수 열 확인 (F-01)</h2>
+  <div id="colCheck"></div>
+ </div>
+</section>
+
+<!-- 1단계 안: 기준 설정 -->
+<section id="tab-rule">
+ <div class="back"><button class="b" data-go="load">← 1단계 자료로 돌아가기</button></div>
+ <div class="card">
+  <h2>계산 기준</h2>
+  <div class="warnbox">기본값 중 <span class="ex">예시값</span> 표시는 시제품 시험용입니다. 실제 사용 전 지방공무원 보수규정·보수업무 처리지침과 당해 연도 요율 고시를 확인해 고쳐 주세요. 바꾼 기준은 이 PC의 브라우저에 저장되고, 파일로 내보내 보관할 수도 있습니다.</div>
+  <h3>기본</h3>
+  <div class="set" id="setBase"></div>
+  <h3>일할 계산 (F-04)</h3>
+  <div class="set" id="setDay"></div>
+  <h3>공제 (F-08)</h3>
+  <div class="set" id="setDed"></div>
+  <h3>발령 구분 분류</h3>
+  <p class="hint" style="margin-top:0">발령 구분 이름에 아래 낱말이 들어 있으면 해당 사건으로 봅니다. 쉼표로 구분합니다. 승진·승급·전보처럼 근무 기간을 바꾸지 않는 발령은 맨 아래 칸에 적습니다.</p>
+  <div class="set" id="setType"></div>
+  <div class="stack-row" style="margin-top:16px">
+   <button class="b" id="btnSetExport">기준 파일로 내보내기</button>
+   <button class="b" id="btnSetImport">기준 파일 불러오기</button>
+   <button class="b" id="btnSetReset">기본값으로 되돌리기</button>
+   <input type="file" id="setFile" accept=".json" style="display:none">
+  </div>
+  <p class="hint" id="setImportMsg" style="margin-bottom:0"></p>
+ </div>
+ <div class="card">
+  <h2>열 이름 설정</h2>
+  <p class="hint">시스템 파일의 머리글이 다르면 여기에 그 이름을 추가하세요(쉼표로 여러 개). 띄어쓰기와 "(원)", "(일)" 같은 단위 표시는 무시하고 비교합니다.</p>
+  <div id="aliasBox"></div>
+ </div>
+</section>
+
+<!-- 2단계: 오류·의심 확인 -->
+<section id="tab-issue">
+ <div id="issEmpty" class="card empty">아직 검증을 실행하지 않았습니다.<br><button class="b" data-go="load" style="margin-top:12px">1단계 자료로 가기</button></div>
+ <div id="issBody" style="display:none">
+  <h2 id="issTitle">확인할 항목</h2>
+  <div class="progress" id="issProg" role="img"><i></i></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="card">
+   <p class="hint" style="margin-top:0">항목마다 확인 결과를 누르고 사유를 적어 주세요(다시 누르면 선택이 지워짐). 적은 내용은 브라우저에 저장하지 않으니 3단계에서 결과 엑셀로 보관하고, 이어서 적을 때는 그 파일을 불러오세요.</p>
+   <div class="stack-row">
+    <label class="field" style="margin:0"><span>보기</span><select id="fltIss"><option value="">전체</option><option>오류</option><option>의심</option><option value="todo">미조치만</option></select></label>
+    <label class="chk" style="align-self:end"><input type="checkbox" id="maskName" checked> 성명 가리기</label>
+   </div>
+   <div class="stack-row" style="margin-top:10px">
+    <button class="b" id="btnActImport">이전 결과 엑셀에서 조치 기록 불러오기</button>
+    <button class="b" data-go="result">전체 직원 결과 보기 (<span id="nRes">-</span>명)</button>
+   </div>
+   <input type="file" id="actFile" accept=".xlsx" style="display:none">
+   <p class="hint" id="actImportMsg" style="margin-bottom:0"></p>
+  </div>
+  <div class="cards" id="tblIss"></div>
+  <div class="card" style="margin-top:16px">
+   <h2>변동 대상자 누락 (F-05) — 발령은 있으나 대장에 없는 사람</h2>
+   <div id="missBox"></div>
+  </div>
+  <button class="b p wide" data-go="check">3단계: 결과 내려받기</button>
+ </div>
+</section>
+
+<!-- 2단계 안: 전체 직원 결과 -->
+<section id="tab-result">
+ <div class="back"><button class="b" data-go="issue">← 2단계 확인으로 돌아가기</button></div>
+ <div id="resEmpty" class="card empty">아직 검증을 실행하지 않았습니다. 1단계에서 실행해 주세요.</div>
+ <div id="resBody" style="display:none">
+  <h2>전체 직원 결과</h2>
+  <div class="card">
+   <div class="stack-row">
+    <label class="field" style="margin:0"><span>판정</span><select id="fltRes"><option value="">전체</option><option>오류</option><option>의심</option><option>정상</option></select></label>
+    <label class="field" style="margin:0"><span>찾기</span><input class="w" id="qRes" placeholder="식별자·성명"></label>
+   </div>
+   <p class="hint" style="margin-bottom:0">빨간 글씨는 대장값이 기대값과 다른 항목이며, 아래 줄이 기대값입니다. 노란 글씨는 사람이 확인해야 하는 항목입니다.</p>
+  </div>
+  <div class="cards" id="tblRes"></div>
+  <button class="b wide" id="btnExport" style="margin-top:16px">검증 결과 엑셀 내려받기</button>
+ </div>
+</section>
+
+<!-- 3단계: 결과 내려받기 -->
+<section id="tab-check">
+ <div id="chkEmpty" class="card empty">아직 검증을 실행하지 않았습니다.<br><button class="b" data-go="load" style="margin-top:12px">1단계 자료로 가기</button></div>
+ <div id="chkBody" style="display:none">
+  <div class="card noprint">
+   <h2>결과 내려받기</h2>
+   <p id="chkStatus" style="margin-top:0"></p>
+   <div class="stack-row"><button class="b p" id="btnExport2">검증 결과 엑셀 내려받기</button><button class="b" onclick="window.print()">체크리스트 인쇄</button></div>
+  </div>
+  <div class="card">
+   <h2>급여 대장 검증 체크리스트</h2>
+   <p style="margin:0 0 4px">대상 월 <b id="chkMonth"></b></p>
+   <div class="stack-row">
+    <label class="field" style="margin:0"><span>검증일</span><input class="w" type="date" id="chkDate"></label>
+    <label class="field" style="margin:0"><span>담당자</span><input class="w" id="chkWho"></label>
+   </div>
+   <table class="sign"><tr><th>담당</th><th>팀장</th><th>과장</th></tr><tr><td></td><td></td><td></td></tr></table>
+   <table id="tblChk" class="stack" style="margin-top:14px"></table>
+   <p class="hint" style="margin-top:10px">이 도구의 결과는 판단을 돕는 자료입니다. 소득세·수당·근태는 이번 검증 범위에 들어 있지 않습니다.</p>
+   <button class="b p wide noprint" id="btnExport3">검증 결과 엑셀 내려받기</button>
+  </div>
+ </div>
+</section>
+</main>
+<div class="msg" id="msg"></div>
+
+<script>
+"use strict";
+/* ============ 공통 ============ */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=v=>typeof v==="number"?(Number.isFinite(v)?v.toLocaleString("ko-KR"):"값 없음"):(v??"");
+function toast(t,ms=3500){const m=$("#msg");m.textContent=t;m.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>m.style.display="none",ms)}
+const norm=s=>String(s??"").replace(/\((원|일|호|급)\)/g,"").replace(/\s+/g,"").trim();
+function num(v){if(typeof v==="number")return v;const s=String(v??"").replace(/[,\s원]/g,"");if(s==="")return NaN;const n=Number(s);return isFinite(n)?n:NaN}
+/* 날짜는 엑셀 일련번호(정수)로 다룸 */
+const EPOCH=Date.UTC(1899,11,30);
+const serialOf=(y,m,d)=>Math.round((Date.UTC(y,m-1,d)-EPOCH)/864e5);
+function dateStr(s){if(!s)return"";const d=new Date(EPOCH+s*864e5);return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0")}
+function toSerial(v){
+ if(v==null||v==="")return NaN;
+ if(typeof v==="number"){if(v>19000000&&v<30000000){const s=String(v);return serialOf(+s.slice(0,4),+s.slice(4,6),+s.slice(6,8))}return Math.floor(v)}
+ const s=String(v).trim();let m=s.match(/^(\d{4})[-./년\s]*(\d{1,2})[-./월\s]*(\d{1,2})/);
+ if(m)return serialOf(+m[1],+m[2],+m[3]);
+ if(/^\d+(\.\d+)?$/.test(s))return toSerial(Number(s));
+ return NaN}
+const gradeKey=g=>norm(g);
+function stepNum(v){const n=num(String(v??"").replace(/호봉?/g,""));return n}
+
+/* ============ ZIP / XLSX 읽기 (외부 라이브러리 없음) ============ */
+async function inflateRaw(bytes){
+ if(typeof DecompressionStream==="undefined")throw new Error("이 브라우저는 xlsx 압축 해제를 지원하지 않습니다. 최신 크롬 또는 엣지를 써 주세요.");
+ const ds=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+ return new Uint8Array(await new Response(ds).arrayBuffer())}
+async function readZip(buf){
+ const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
+ for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65557);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+ if(e<0)throw new Error("엑셀(xlsx) 파일 구조를 읽을 수 없습니다.");
+ const cnt=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};const td=new TextDecoder();
+ for(let k=0;k<cnt;k++){
+  if(dv.getUint32(p,true)!==0x02014b50)break;
+  const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  const name=td.decode(u8.subarray(p+46,p+46+nl));
+  const lnl=dv.getUint16(lo+26,true),lxl=dv.getUint16(lo+28,true);const start=lo+30+lnl+lxl;
+  files[name]={method,data:u8.subarray(start,start+csize)};p+=46+nl+xl+cl}
+ return{has:n=>!!files[n],async text(n){const f=files[n];if(!f)return null;const b=f.method===0?f.data:await inflateRaw(f.data);return new TextDecoder("utf-8").decode(b)}}}
+const X=(s)=>new DOMParser().parseFromString(s,"application/xml");
+const tags=(el,n)=>Array.from(el.getElementsByTagNameNS("*",n));
+function colIdx(ref){let c=0;for(const ch of ref){const k=ch.charCodeAt(0);if(k<65||k>90)break;c=c*26+(k-64)}return c-1}
+async function readXlsx(buf,want){
+ const z=await readZip(buf);
+ const wb=X(await z.text("xl/workbook.xml"));const allSh=tags(wb,"sheet");
+ const sh=want?allSh.find(s=>s.getAttribute("name")===want):allSh[0];
+ if(!sh)throw new Error(want?`"${want}" 시트가 없습니다. 이 도구에서 내려받은 결과 엑셀인지 확인해 주세요.`:"시트가 없습니다.");
+ const rid=sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id")||sh.getAttribute("r:id");
+ const rels=X(await z.text("xl/_rels/workbook.xml.rels"));let target="worksheets/sheet1.xml";
+ for(const r of tags(rels,"Relationship"))if(r.getAttribute("Id")===rid)target=r.getAttribute("Target");
+ const path=target.startsWith("/")?target.slice(1):"xl/"+target.replace(/^\.\//,"");
+ const ss=[];const sst=await z.text("xl/sharedStrings.xml");
+ if(sst){for(const si of tags(X(sst),"si")){let t="";for(const n of tags(si,"t")){if(n.parentNode&&n.parentNode.localName==="rPh")continue;t+=n.textContent}ss.push(t)}}
+ const doc=X(await z.text(path));const rows=[];
+ for(const r of tags(doc,"row")){const ri=(+r.getAttribute("r")||rows.length+1)-1;const arr=rows[ri]=rows[ri]||[];let ci=-1;
+  for(const c of tags(r,"c")){const ref=c.getAttribute("r");ci=ref?colIdx(ref):ci+1;const t=c.getAttribute("t");const v=tags(c,"v")[0];let val=null;
+   if(t==="s")val=v?ss[+v.textContent]:"";else if(t==="inlineStr")val=tags(c,"t").map(n=>n.textContent).join("");
+   else if(t==="str"||t==="e")val=v?v.textContent:"";else if(t==="b")val=v?v.textContent==="1":false;
+   else val=v?Number(v.textContent):null;arr[ci]=val}}
+ for(let i=0;i<rows.length;i++)rows[i]=rows[i]||[];
+ return{name:sh.getAttribute("name"),rows}}
+function readCsv(buf){
+ let txt;try{txt=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){txt=new TextDecoder("euc-kr").decode(buf)}
+ txt=txt.replace(/^\uFEFF/,"");const rows=[];let row=[],f="",q=false;
+ for(let i=0;i<txt.length;i++){const c=txt[i];
+  if(q){if(c==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===","){row.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&txt[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f=""}else f+=c}
+ if(f!==""||row.length){row.push(f);rows.push(row)}
+ return{name:"CSV",rows}}
+async function readFile(file){
+ const n=file.name.toLowerCase();const buf=await file.arrayBuffer();
+ if(n.endsWith(".xls"))throw new Error("구 엑셀(.xls) 형식입니다. 엑셀에서 .xlsx로 저장한 뒤 넣어 주세요.");
+ if(n.endsWith(".csv"))return readCsv(buf);
+ return readXlsx(buf)}
+
+/* ============ XLSX 쓰기 ============ */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zipStore(entries){
+ const enc=new TextEncoder();const parts=[],cen=[];let off=0;
+ for(const[name,str]of entries){const nb=enc.encode(name),db=typeof str==="string"?enc.encode(str):str;const crc=crc32(db);
+  const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint32(14,crc,true);lh.setUint32(18,db.length,true);lh.setUint32(22,db.length,true);lh.setUint16(26,nb.length,true);
+  parts.push(new Uint8Array(lh.buffer),nb,db);
+  const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint32(16,crc,true);ch.setUint32(20,db.length,true);ch.setUint32(24,db.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+  cen.push(new Uint8Array(ch.buffer),nb);off+=30+nb.length+db.length}
+ const cs=cen.reduce((a,b)=>a+b.length,0);const ed=new DataView(new ArrayBuffer(22));ed.setUint32(0,0x06054b50,true);ed.setUint16(8,entries.length,true);ed.setUint16(10,entries.length,true);ed.setUint32(12,cs,true);ed.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(ed.buffer)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+const xe=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,"");
+const colName=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+/* 스타일: 0 기본 1 머리글 2 오류 3 의심 4 정상 5 숫자 6 제목 7 테두리 */
+const STY={hdr:1,오류:2,의심:3,정상:4,num:5,title:6,cell:7};
+function buildXlsx(sheets){
+ const NS='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+ const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts><fonts count="3"><font><sz val="10"/><name val="맑은 고딕"/><family val="3"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/><family val="3"/></font><font><b/><sz val="14"/><name val="맑은 고딕"/><family val="3"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7EAEE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFADBD8"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2EFDA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+ const entries=[];
+ const sheetXml=sh=>{let x=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS}>`;
+  if(sh.freeze)x+=`<sheetViews><sheetView workbookViewId="0"><pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`;
+  if(sh.widths)x+="<cols>"+sh.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")+"</cols>";
+  x+="<sheetData>";sh.rows.forEach((r,ri)=>{x+=`<row r="${ri+1}">`;r.forEach((c,ci)=>{if(c==null||c==="")return;let v=c,s=0;if(typeof c==="object"&&!(c instanceof Date)){v=c.v;s=c.s||0}
+   const ref=colName(ci)+(ri+1);if(v==null||v===""){if(s)x+=`<c r="${ref}" s="${s}"/>`;return}
+   if(typeof v==="number"&&isFinite(v))x+=`<c r="${ref}" s="${s||STY.num}"><v>${v}</v></c>`;else x+=`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`});x+="</row>"});
+  x+="</sheetData>";if(sh.merges&&sh.merges.length)x+=`<mergeCells count="${sh.merges.length}">`+sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join("")+"</mergeCells>";
+  return x+"</worksheet>"};
+ entries.push(["[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`]);
+ entries.push(["_rels/.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`]);
+ entries.push(["xl/workbook.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS}><sheets>${sheets.map((s,i)=>`<sheet name="${xe(s.name.replace(/[\[\]:*?\/\\]/g,"").slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`]);
+ entries.push(["xl/_rels/workbook.xml.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`]);
+ entries.push(["xl/styles.xml",styles]);
+ sheets.forEach((s,i)=>entries.push([`xl/worksheets/sheet${i+1}.xml`,sheetXml(s)]));
+ return zipStore(entries)}
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+
+/* ============ 기준(설정) ============ */
+const DEFAULTS={
+ month:"2026-12",incStart:true,incLeave:false,incRetire:false,roundPay:1,roundDed:10,tol:0,
+ penRate:9,hiRate:7.19,hiShare:50,ltRate:13.14,
+ kwStart:"신규임용,경력경쟁임용,복직,전입",kwLeave:"휴직",kwRetire:"퇴직,면직,전출",kwNone:"승진,승급,전보,전직,강임,겸임,직무대리,호봉재획정",
+ alias:{}};
+const SPEC={
+ ledger:{label:"당월 급여 대장",need:true,cols:[
+  ["id","식별자",1,"식별자,사번,개인번호,직원번호"],["name","성명",0,"성명,이름"],["grade","직급",1,"직급"],["step","호봉",1,"호봉"],
+  ["pay","월봉급액",1,"월봉급액,봉급월액,본봉월액"],["days","근무일수",1,"근무일수,지급일수"],["basePay","지급본봉",1,"지급본봉,본봉,지급봉급"],
+  ["penBase","기준소득월액",0,"기준소득월액"],["hiBase","보수월액",0,"보수월액,건강보험보수월액"],["pen","기여금",0,"기여금,일반기여금,연금기여금"],
+  ["hi","건강보험료",0,"건강보험료,건강보험"],["lt","장기요양보험료",0,"장기요양보험료,장기요양"]]},
+ orders:{label:"인사 발령 내역",need:true,cols:[
+  ["id","식별자",1,"식별자,사번,개인번호,직원번호"],["name","성명",0,"성명,이름"],["type","발령구분",1,"발령구분,발령종류,발령사항"],
+  ["date","발령일",1,"발령일,발령일자,발령년월일"],["grade","발령후직급",1,"발령후직급,직급"],["step","발령후호봉",1,"발령후호봉,호봉"]]},
+ prev:{label:"전월 급여 대장",need:false,cols:[["id","식별자",1,"식별자,사번,개인번호,직원번호"],["grade","직급",1,"직급"],["step","호봉",1,"호봉"]]},
+ table:{label:"봉급표",need:true,cols:[]}};
+let S=loadSettings();
+function loadSettings(){try{const s=JSON.parse(localStorage.getItem("payrollCheckSettings")||"null");if(s)return cleanSettings(s)}catch(e){}return structuredClone(DEFAULTS)}
+/* 저장된 기준에서 형식이 틀린 값은 버리고 기본값을 씀 (화면이 멈추지 않게) */
+function cleanSettings(o){
+ const out=structuredClone(DEFAULTS);if(!o||typeof o!=="object"||Array.isArray(o))return out;
+ for(const k of Object.keys(DEFAULTS)){if(!(k in o))continue;
+  if(k==="alias"){if(o.alias&&typeof o.alias==="object"&&!Array.isArray(o.alias))for(const[ak,av]of Object.entries(o.alias))if(typeof av==="string")out.alias[ak]=av;continue}
+  if(typeof DEFAULTS[k]==="number"&&o[k]===null)out[k]=NaN;else if(typeof o[k]===typeof DEFAULTS[k])out[k]=o[k]}
+ return out}
+/* 불러온 기준 파일에서 고쳐야 할 값을 찾음 */
+function settingsProblems(o){
+ if(!o||typeof o!=="object"||Array.isArray(o))return["기준 파일 내용이 올바른 형식이 아닙니다."];
+ const p=[];const kind=t=>t==="number"?"숫자":t==="boolean"?"예/아니오":"글자";
+ for(const k of Object.keys(DEFAULTS)){if(!(k in o))continue;
+  if(k==="alias"){if(!o.alias||typeof o.alias!=="object"||Array.isArray(o.alias))p.push("열 이름 설정(alias)이 올바르지 않습니다.");else for(const[ak,av]of Object.entries(o.alias))if(typeof av!=="string")p.push(`열 이름 설정 ${ak} 값이 글자가 아닙니다.`);continue}
+  if(typeof o[k]!==typeof DEFAULTS[k])p.push(`${setLabel(k)} 값이 ${kind(typeof DEFAULTS[k])}가 아닙니다 (지금 값: ${JSON.stringify(o[k])}).`)}
+ return p}
+function saveSettings(){try{localStorage.setItem("payrollCheckSettings",JSON.stringify(S))}catch(e){}}
+function aliases(kind,key){const c=SPEC[kind].cols.find(c=>c[0]===key);const own=(S.alias[kind+"."+key]??c[3]);return own.split(",").map(norm).filter(Boolean)}
+const SETDEF={
+ setBase:[["month","대상 월","month","검증할 급여 월"],["tol","허용 오차(원)","number","이 금액 이하 차이는 정상으로 봄"],["roundPay","일할 본봉 절사 단위(원)","number","1이면 원 미만 절사",1]],
+ setDay:[["incStart","신규임용·복직일 당일 지급","bool","발령일부터 지급하면 체크",1],["incLeave","휴직 발령일 당일 지급","bool","휴직일 전날까지 지급하면 체크 해제",1],["incRetire","퇴직·면직일 당일 지급","bool","퇴직일 전날까지 지급하면 체크 해제",1]],
+ setDed:[["penRate","공무원연금 기여금 요율(%)","number","기준소득월액 × 요율",1],["hiRate","건강보험료율(%)","number","보수월액 × 요율 × 본인부담 비율",1],["hiShare","건강보험 본인부담 비율(%)","number","",0],["ltRate","장기요양보험료율(건보료 대비 %)","number","건강보험료 × 요율",1],["roundDed","공제액 절사 단위(원)","number","10이면 10원 미만 절사",1]],
+ setType:[["kwStart","근무 시작 사건","text","예: 신규임용, 복직"],["kwLeave","휴직 사건","text",""],["kwRetire","근무 끝 사건","text","예: 퇴직, 면직"],["kwNone","근무 기간을 바꾸지 않는 발령","text","예: 승진, 승급, 전보. 어디에도 없는 발령구분은 '확인 필요'로 표시"]]};
+function renderSettings(){
+ for(const[box,list]of Object.entries(SETDEF)){const el=$("#"+box);el.innerHTML="";
+  for(const[k,label,type,desc,ex]of list){
+   const l=document.createElement("label");l.htmlFor="set-"+k;l.innerHTML=esc(label)+(ex?'<span class="ex">예시값</span>':"");
+   let inp;if(type==="bool"){inp=document.createElement("input");inp.type="checkbox";inp.checked=!!S[k];inp.style.justifySelf="start"}
+   else{inp=document.createElement("input");inp.type=type;inp.value=S[k]??"";if(type==="number")inp.step="any"}
+   inp.id="set-"+k;
+   inp.onchange=()=>{S[k]=type==="bool"?inp.checked:type==="number"?(inp.value.trim()===""?NaN:Number(inp.value)):inp.value;saveSettings();syncMonth();markSettings();if(typeof renderTypes==="function")renderTypes();if(R)run()};
+   const d=document.createElement("div");d.className="d";d.id="setd-"+k;d.dataset.desc=desc;d.textContent=desc;
+   if(type==="bool"){const w=document.createElement("label");w.className="chk";w.append(inp,document.createTextNode("당일 지급함"));el.append(l,w,d)}else el.append(l,inp,d)}}
+ markSettings();
+ let h="";for(const kind of["ledger","orders","prev"]){const sp=SPEC[kind];h+=`<h3>${sp.label}</h3><table class="alias stack"><tr class="hd"><th style="width:160px">항목</th><th style="width:70px">필수</th><th>인정하는 머리글</th></tr>`;
+  for(const c of sp.cols)h+=`<tr><td data-label="항목">${c[1]}</td><td data-label="필수">${c[2]?"필수":"선택"}</td><td data-label="머리글"><input data-a="${kind}.${c[0]}" value="${esc(S.alias[kind+"."+c[0]]??c[3])}" aria-label="${esc(sp.label+" "+c[1])} 머리글"></td></tr>`;h+="</table>"}
+ h+=`<h3>봉급표</h3><p class="hint">첫 열에 직급, 머리글 행에 호봉(1, 2, 3… 또는 1호봉, 2호봉…)이 있는 표를 읽습니다. 첫 열 머리글은 "직급"이어야 합니다.</p>`;
+ $("#aliasBox").innerHTML=h;
+ document.querySelectorAll("[data-a]").forEach(i=>i.onchange=()=>{S.alias[i.dataset.a]=i.value;saveSettings();remap()})}
+const MONTH_RE=/^\d{4}-(0[1-9]|1[0-2])$/;
+function syncMonth(){$("#monthQuick").value=S.month||"";if(typeof renderMonthWarn==="function"&&typeof MAP!=="undefined")renderMonthWarn();if(!MONTH_RE.test(S.month||"")){$("#hdrMonth").textContent="대상 월 미선택";return}const[y,m]=S.month.split("-");$("#hdrMonth").textContent=`대상 월 ${y}년 ${+m}월`}
+/* 기준값 점검: 실행 전에 막고 고칠 칸을 알려 줌 */
+function settingErrors(){
+ const e=[];const add=(k,m)=>e.push({k,m});const ok=v=>typeof v==="number"&&Number.isFinite(v);
+ if(!MONTH_RE.test(S.month||""))add("month","대상 월을 골라 주세요 (예: 2026-12).");
+ if(!(ok(S.tol)&&S.tol>=0))add("tol","허용 오차는 0 이상인 숫자로 넣어 주세요.");
+ for(const k of["roundPay","roundDed"])if(!(ok(S[k])&&S[k]>0))add(k,"절사 단위는 0보다 큰 숫자로 넣어 주세요 (예: 1, 10).");
+ for(const k of["penRate","hiRate","hiShare","ltRate"])if(!(ok(S[k])&&S[k]>=0&&S[k]<=100))add(k,"0~100 사이의 숫자(%)로 넣어 주세요.");
+ if(!kw(S.kwStart).length)add("kwStart","비우면 신규임용·복직자의 일할 계산을 놓칩니다. 낱말을 하나 이상 넣어 주세요.");
+ if(!kw(S.kwRetire).length)add("kwRetire","비우면 퇴직·면직자의 일할 계산을 놓칩니다. 낱말을 하나 이상 넣어 주세요.");
+ return e}
+/* ② 발령구분 분류: 근무 시작 / 휴직 / 근무 끝 / 기간 변동 없음 / 확인 필요 */
+const CAT_LABEL={start:"근무 시작",leave:"휴직",retire:"근무 끝",none:"기간 변동 없음",unknown:"확인 필요"};
+function catOf(t){t=String(t||"");const has=s=>kw(s).some(k=>t.includes(k));
+ if(has(S.kwStart))return"start";if(has(S.kwLeave))return"leave";if(has(S.kwRetire))return"retire";if(has(S.kwNone))return"none";return"unknown"}
+function renderTypes(){
+ const box=$("#typeBox");if(!box)return;const m=MAP.orders;if(!m||!m.ok){box.style.display="none";return}
+ const valid=MONTH_RE.test(S.month||"");const[y,mo]=valid?S.month.split("-").map(Number):[0,0];
+ const ms=valid?serialOf(y,mo,1):-Infinity,me=valid?serialOf(y,mo+1,1)-1:Infinity;
+ const cnt={};for(const o of m.data){if(String(o.id??"").trim()==="")continue;const s=toSerial(o.date);if(!(s>=ms&&s<=me))continue;const t=String(o.type??"").trim()||"(빈칸)";cnt[t]=(cnt[t]||0)+1}
+ const types=Object.keys(cnt);if(!types.length){box.style.display="none";return}
+ const unk=types.filter(t=>catOf(t)==="unknown");
+ box.style.display="";
+ box.innerHTML=`<h3 style="margin:0 0 6px">발령 구분 분류 확인 <span class="hint">(${valid?ymText(S.month)+" 발령, ":""}일할 계산에 쓰임)</span></h3>`+
+  (unk.length?`<div class="warnbox" style="margin-bottom:8px">처음 보는 발령구분 ${unk.length}종이 있습니다: <b>${unk.map(esc).join(", ")}</b>. 근무 기간에 영향을 주는 발령이면 <a href="#" id="lnkTypes">기준 설정 &gt; 발령 구분 분류</a>에 낱말을 추가해 주세요. 그대로 두면 해당 직원의 근무일수·지급본봉 차이는 '오류'가 아닌 '의심'으로 표시합니다.</div>`:"")+
+  `<table style="width:auto"><tr><th>발령구분</th><th>건수</th><th>분류</th></tr>${types.map(t=>{const c=catOf(t);return`<tr${c==="unknown"?' style="background:var(--susbg)"':""}><td>${esc(t)}</td><td class="num">${cnt[t]}</td><td>${CAT_LABEL[c]}</td></tr>`}).join("")}</table>`;
+ const l=$("#lnkTypes");if(l)l.onclick=e=>{e.preventDefault();show("rule");$("#set-kwStart").focus()}}
+const setLabel=k=>{for(const l of Object.values(SETDEF))for(const x of l)if(x[0]===k)return x[1];return k};
+function markSettings(){
+ const errs=settingErrors();
+ for(const l of Object.values(SETDEF))for(const[k]of l){const inp=$("#set-"+k),d=$("#setd-"+k);if(!inp||!d)continue;const er=errs.find(x=>x.k===k);
+  inp.style.borderColor=er?"var(--err)":"";inp.style.background=er?"var(--errbg)":"";d.textContent=er?"✖ "+er.m:d.dataset.desc;d.style.color=er?"var(--err)":""}
+ $("#monthQuick").style.borderColor=errs.some(x=>x.k==="month")?"var(--err)":"";
+ const hint=$("#runHint");if(!errs.length&&hint&&hint.textContent.startsWith("✖ 기준 설정"))hint.textContent="기준값을 고쳤습니다. 검증 실행을 눌러 주세요.";
+ return errs}
+
+/* ============ 자료 ============ */
+const SRC={ledger:null,orders:null,prev:null,table:null};   // {fileName, sheet:{rows}}
+const MAP={};  // 매핑 결과
+function mapSheet(kind,sheet){
+ const sp=SPEC[kind];const rows=sheet.rows;let best=-1,bestHit=0;
+ for(let r=0;r<Math.min(15,rows.length);r++){const hs=(rows[r]||[]).map(norm);let hit=0;for(const c of sp.cols)if(hs.some(h=>aliases(kind,c[0]).includes(h)))hit++;if(hit>bestHit){bestHit=hit;best=r}}
+ const res={headerRow:best,idx:{},missing:[],found:[],headers:best>=0?(rows[best]||[]).map(v=>v??""):[]};
+ for(const c of sp.cols){const al=aliases(kind,c[0]);const i=res.headers.findIndex(h=>al.includes(norm(h)));
+  if(i>=0){res.idx[c[0]]=i;res.found.push([c[1],res.headers[i],colName(i)])}else{res.missing.push([c[1],c[2]])}}
+ res.ok=best>=0&&!res.missing.some(m=>m[1]);
+ res.data=[];if(best>=0)for(let r=best+1;r<rows.length;r++){const row=rows[r]||[];if(row.every(v=>v==null||String(v).trim()===""))continue;const o={_row:row,_r:r+1};for(const[k,i]of Object.entries(res.idx))o[k]=row[i];res.data.push(o)}
+ return res}
+function mapTable(sheet){
+ const rows=sheet.rows;let hr=-1;for(let r=0;r<Math.min(15,rows.length);r++){if(norm((rows[r]||[])[0])==="직급"){hr=r;break}}
+ if(hr<0)return{ok:false,err:'첫 열 머리글이 "직급"인 행을 찾지 못했습니다.'};
+ const steps=(rows[hr]||[]).map(v=>stepNum(v));const tbl={};let n=0;
+ for(let r=hr+1;r<rows.length;r++){const row=rows[r]||[];const g=gradeKey(row[0]);if(!g)continue;tbl[g]={};for(let c=1;c<row.length;c++){const s=steps[c],v=num(row[c]);if(isFinite(s)&&isFinite(v)&&v>0){tbl[g][s]=v;n++}}}
+ return{ok:n>0,tbl,count:n,grades:Object.keys(tbl).length,err:n?"":"봉급 금액을 찾지 못했습니다."}}
+function remap(){for(const k of["ledger","orders","prev"])MAP[k]=SRC[k]?mapSheet(k,SRC[k].sheet):null;MAP.table=SRC.table?mapTable(SRC.table.sheet):null;renderDrops();renderColCheck()}
+/* ① 대상 월이 발령 내역의 달과 맞는지 확인 */
+let monthAck="";   // 사용자가 "지금 대상 월 그대로"를 고른 조합 (대상월|자료월)
+const ymText=s=>{const[y,m]=String(s).split("-");return y&&m?`${y}년 ${+m}월`:"미선택"};
+function monthCheck(){
+ const m=MAP.orders;if(!m||!m.ok)return null;
+ const cnt={};for(const o of m.data){if(String(o.id??"").trim()==="")continue;const s=toSerial(o.date);if(!Number.isFinite(s))continue;const ym=dateStr(s).slice(0,7);cnt[ym]=(cnt[ym]||0)+1}
+ const list=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);if(!list.length)return null;
+ const[top,topN]=list[0];const cur=cnt[S.month]||0;
+ if(top===S.month||cur>=topN)return null;
+ return{top,topN,cur,key:S.month+"|"+top}}
+function renderMonthWarn(){
+ const box=$("#monthWarn");if(!box)return null;const c=monthCheck();
+ if(!c||monthAck===c.key){box.style.display="none";return null}
+ box.style.display="";
+ box.innerHTML=`<b>대상 월을 확인해 주세요.</b> 대상 월은 <b>${ymText(S.month)}</b>인데, 발령 내역은 <b>${ymText(c.top)}</b> 날짜가 가장 많습니다 (${ymText(c.top)} ${c.topN}건, 대상 월 ${c.cur}건). 확인하기 전에는 검증하지 않습니다.
+ <div class="row" style="margin-top:8px"><button class="b p" id="btnMonthFix">${ymText(c.top)}로 바꾸기</button><button class="b" id="btnMonthKeep">${ymText(S.month)} 그대로 검증</button></div>`;
+ $("#btnMonthFix").onclick=()=>{S.month=c.top;saveSettings();syncMonth();renderSettings();renderMonthWarn();if(typeof renderTypes==="function")renderTypes();$("#runHint").textContent="대상 월을 "+ymText(c.top)+"로 바꿨습니다. 검증 실행을 눌러 주세요."};
+ $("#btnMonthKeep").onclick=()=>{monthAck=c.key;renderMonthWarn();$("#runHint").textContent="대상 월을 "+ymText(S.month)+" 그대로 쓰기로 했습니다. 검증 실행을 눌러 주세요."};
+ return c}
+function renderDrops(){
+ const box=$("#drops");if(!box.children.length){
+  for(const k of["ledger","orders","prev","table"]){const sp=SPEC[k];const d=document.createElement("div");d.className="drop";d.id="drop-"+k;
+   d.innerHTML=`<div class="t">${sp.label} ${sp.need?"":'<span class="hint">(권장)</span>'}</div><div class="req">${k==="table"?"직급 × 호봉 봉급표":k==="prev"?"직급·호봉 변동 중 발령 누락을 찾는 데 씀":"필수 열: "+sp.cols.filter(c=>c[2]).map(c=>c[1]).join(", ")}</div><div class="row"><button class="b">파일 고르기</button><input type="file" accept=".xlsx,.csv,.xls" style="display:none"></div><div class="st"></div>`;
+   const inp=d.querySelector("input");d.querySelector("button").onclick=()=>inp.click();inp.onchange=()=>inp.files[0]&&loadFile(k,inp.files[0]);
+   d.ondragover=e=>{e.preventDefault();d.classList.add("over")};d.ondragleave=()=>d.classList.remove("over");
+   d.ondrop=e=>{e.preventDefault();d.classList.remove("over");const f=e.dataTransfer.files[0];if(f)loadFile(k,f)};box.append(d)}}
+ for(const k of["ledger","orders","prev","table"]){const st=$("#drop-"+k+" .st");const m=MAP[k];
+  $("#drop-"+k).classList.toggle("loaded",!!(SRC[k]&&m&&m.ok));
+  if(!SRC[k]){st.className="st";st.textContent="아직 넣지 않음";continue}
+  if(k==="table"){st.className="st "+(m.ok?"ok":"bad");st.textContent=m.ok?`✔ ${SRC[k].fileName} — 직급 ${m.grades}개, 금액 ${m.count}칸`:`✖ ${m.err}`;continue}
+  if(!m.ok){st.className="st bad";st.textContent=`✖ ${SRC[k].fileName} — 필수 열 없음: ${m.missing.filter(x=>x[1]).map(x=>x[0]).join(", ")||"머리글 행을 못 찾음"}`}
+  else{const opt=m.missing.filter(x=>!x[1]);const warns=[];
+   if(opt.length)warns.push(`선택 열 없음: ${opt.map(x=>x[0]).join(", ")}`);
+   const rowsOf=a=>a.slice(0,5).map(o=>o._r).join(", ")+"행"+(a.length>5?" 등":"");
+   const noId=m.data.filter(o=>String(o.id??"").trim()==="");
+   if(noId.length)warns.push(`식별자 없는 행 ${noId.length}개는 검증에서 뺐습니다 (${rowsOf(noId)})`);
+   if(k==="orders"){const bd=m.data.filter(o=>String(o.id??"").trim()!==""&&!Number.isFinite(toSerial(o.date)));if(bd.length)warns.push(`발령일을 읽지 못한 행 ${bd.length}개 (${rowsOf(bd)}) — 날짜를 2026-12-01 형식으로 고쳐 주세요`)}
+   st.className="st "+(warns.length?"warn":"ok");st.textContent=`✔ ${SRC[k].fileName} — ${m.data.length-noId.length}행`+(warns.length?" · "+warns.join(" · "):"")}}
+ const ready=["ledger","orders","table"].every(k=>MAP[k]&&MAP[k].ok)&&(!SRC.prev||MAP.prev.ok);
+ $("#btnRun").disabled=!ready;$("#runHint").textContent=ready?"준비됐습니다.":"급여 대장, 발령 내역, 봉급표를 넣으면 실행할 수 있습니다. 전월 대장은 넣으면 더 정확합니다.";
+ renderMonthWarn();if(typeof renderTypes==="function")renderTypes()}
+function renderColCheck(){
+ const card=$("#colCheckCard");const any=["ledger","orders","prev"].some(k=>MAP[k]);card.style.display=any?"":"none";if(!any)return;
+ let h=`<table class="stack"><tr class="hd"><th>자료</th><th>항목</th><th>필수</th><th>찾은 머리글</th><th>위치</th><th>결과</th></tr>`;
+ for(const k of["ledger","orders","prev"]){const m=MAP[k];if(!m)continue;for(const c of SPEC[k].cols){const i=m.idx[c[0]];
+  h+=`<tr><td data-label="자료">${SPEC[k].label}</td><td data-label="항목">${c[1]}</td><td data-label="필수">${c[2]?"필수":"선택"}</td><td data-label="찾은 머리글">${i!=null?esc(m.headers[i]):""}</td><td data-label="위치">${i!=null?colName(i)+"열":""}</td><td data-label="결과">${i!=null?'<span class="pill 정상">있음</span>':c[2]?'<span class="pill 오류">없음</span>':'<span class="pill 미검증">없음</span>'}</td></tr>`}}
+ $("#colCheck").innerHTML=h+"</table>"}
+async function loadFile(kind,file){
+ try{const sheet=await readFile(file);SRC[kind]={fileName:file.name,sheet};remap();toast(`${SPEC[kind].label}: ${file.name} 불러옴`)}
+ catch(e){SRC[kind]=null;remap();const st=$("#drop-"+kind+" .st");st.className="st bad";st.textContent="✖ "+e.message}}
+
+/* ============ 검증 ============ */
+let R=null;           // 검증 결과
+const ACT={};         // 조치 기록  key -> {res, why}
+const ACT_OPTS=["정상 확인(대장 맞음)","대장 정정","기준표 수정","기타"];
+let actDirty=false;   // 내려받지 않은 조치 기록이 있는지
+window.addEventListener("beforeunload",e=>{if(actDirty){e.preventDefault();e.returnValue=""}});
+/* 이전 결과 엑셀의 "오류의심목록" 시트에서 조치 기록을 다시 불러옴 */
+async function importActions(file){
+ const msg=$("#actImportMsg");
+ try{
+  if(!file.name.toLowerCase().endsWith(".xlsx"))throw new Error("이 도구에서 내려받은 결과 엑셀(.xlsx)을 골라 주세요.");
+  const buf=await file.arrayBuffer();
+  const sh=await readXlsx(buf,"오류의심목록");
+  const hdr=(sh.rows[0]||[]).map(norm);const ci=n=>hdr.indexOf(n);
+  const cId=ci("식별자"),cItem=ci("항목"),cRes=ci("확인결과"),cWhy=ci("사유");
+  if(cId<0||cItem<0||cRes<0||cWhy<0)throw new Error("오류의심목록 시트에 식별자·항목·확인결과·사유 열이 없습니다.");
+  let n=0,matched=0;const keys=new Set((R?R.issues:[]).map(i=>i.key));
+  for(const row of sh.rows.slice(1)){const id=String(row[cId]??"").trim();if(!id)continue;
+   const res=String(row[cRes]??"").trim(),why=String(row[cWhy]??"").trim();if(!res&&!why)continue;
+   const item=String(row[cItem]??"").trim();const key=id+"|"+(item==="변동 대상자 누락"?"누락":item);
+   ACT[key]={res,why};n++;if(keys.has(key))matched++}
+  msg.textContent=R?`조치 기록 ${n}건을 불러왔습니다. 지금 목록과 맞는 항목 ${matched}건${n>matched?`, 맞지 않는 ${n-matched}건은 이번 검증에 없는 항목입니다`:""}.`:`조치 기록 ${n}건을 불러왔습니다. 검증을 실행하면 목록에 채워집니다.`;
+  // 체크리스트(검증일·담당자·담당자 확인·비고)도 되돌림
+  try{
+   const cs=await readXlsx(buf,"검증체크리스트");let date="",who="",nk=0,inTable=false;
+   for(const row of cs.rows){const a=String(row[0]??"").trim();
+    if(!inTable){if(a==="검증일")date=String(row[1]??"").trim();else if(a==="담당자")who=String(row[1]??"").trim();else if(a==="번호")inTable=true;continue}
+    const no=Number(row[0]);if(!Number.isInteger(no))continue;
+    const ok=String(row[7]??"").trim()==="○",note=String(row[8]??"").trim();
+    if(ok||note){CHK[no]={ok,note};nk++}}
+   const dateOk=/^\d{4}-\d{2}-\d{2}$/.test(date);if(dateOk)$("#chkDate").value=date;if(who)$("#chkWho").value=who;
+   msg.textContent+=` 체크리스트도 되돌렸습니다 (확인·비고 ${nk}개${who?", 담당자":""}${dateOk?", 검증일":""}).`+(date&&!dateOk?` 검증일 "${date}"은 날짜 형식이 아니어서 쓰지 않았습니다. 체크리스트의 검증일을 확인해 주세요.`:"");
+  }catch(e){msg.textContent+=" 이 결과 엑셀에는 체크리스트 시트가 없어 조치 기록만 불러왔습니다."}
+  if(R){renderIssues();renderChecklist()}
+ }catch(e){msg.textContent="✖ "+e.message}
+}
+const ITEMS=["직급","호봉","본봉(봉급표)","근무일수","지급본봉","기여금","건강보험료","장기요양보험료"];
+const floorTo=(x,u)=>{u=u>0?u:1;return Math.floor(Math.round(x*1e4)/1e4/u+1e-9)*u};
+const kw=s=>String(s||"").split(",").map(t=>t.trim()).filter(Boolean);
+function run(){
+ if(!(MAP.ledger&&MAP.ledger.ok&&MAP.orders&&MAP.orders.ok&&MAP.table&&MAP.table.ok))return false;
+ const errs=markSettings();
+ if(errs.length){const t=errs.map(x=>`${setLabel(x.k)}: ${x.m}`).join(" / ");$("#runHint").textContent="✖ 기준 설정에 고칠 값이 있어 실행하지 않았습니다. "+t;toast("기준 설정을 먼저 고쳐 주세요. "+t,6000);return false}
+ if(renderMonthWarn()){$("#runHint").textContent="✖ 대상 월과 발령 내역의 달이 달라 실행하지 않았습니다. 바로 아래 안내에서 골라 주세요.";toast("대상 월을 먼저 확인해 주세요.",5000);return false}
+ const[y,mo]=S.month.split("-").map(Number);const mStart=serialOf(y,mo,1),mEnd=serialOf(y,mo+1,1)-1,D=mEnd-mStart+1;
+ const tol=Number(S.tol)||0;const T=MAP.table.tbl;
+ const cat=catOf;
+ // 발령
+ const orders=MAP.orders.data.map((o,i)=>({id:String(o.id??"").trim(),name:o.name??"",type:String(o.type??"").trim(),date:toSerial(o.date),grade:o.grade??"",step:stepNum(o.step),i,_r:o._r})).filter(o=>o.id);
+ const badDate=orders.filter(o=>!isFinite(o.date));
+ const inMonth=orders.filter(o=>o.date>=mStart&&o.date<=mEnd).sort((a,b)=>a.date-b.date||a.i-b.i);
+ const byId={};for(const o of inMonth)(byId[o.id]=byId[o.id]||[]).push(o);
+ const prev={};if(MAP.prev&&MAP.prev.ok)for(const p of MAP.prev.data){const id=String(p.id??"").trim();if(id)prev[id]={grade:p.grade??"",step:stepNum(p.step)}}
+ const hasPrev=!!(MAP.prev&&MAP.prev.ok);
+ const L=MAP.ledger.data.map(o=>({...o,id:String(o.id??"").trim()})).filter(o=>o.id);
+ const idCount={};for(const l of L)idCount[l.id]=(idCount[l.id]||0)+1;
+ const idx=MAP.ledger.idx;const hasPen="penBase"in idx&&"pen"in idx,hasHi="hiBase"in idx&&"hi"in idx,hasLt=hasHi&&"lt"in idx;
+ const people=[];
+ for(const l of L){
+  const ev=byId[l.id]||[];const last=ev[ev.length-1];const pv=prev[l.id];
+  const notes=[];
+  let gExp,sExp,basis;
+  if(last){gExp=last.grade;sExp=last.step;basis="당월 발령"}
+  else if(pv){gExp=pv.grade;sExp=pv.step;basis="전월 대장"}
+  else{gExp=l.grade;sExp=stepNum(l.step);basis="대장(비교 기준 없음)";notes.push(hasPrev?"전월 대장에 없고 당월 발령도 없음":"발령 없음·전월 대장 미제공으로 직급·호봉 비교 불가")}
+  if(ev.length>=2)notes.push(`당월 발령 ${ev.length}건`);
+  if(idCount[l.id]>1)notes.push("대장 식별자 중복");
+  const maxOf=c=>ev.filter(o=>cat(o.type)===c).reduce((m,o)=>Math.max(m,o.date),0);
+  const evS=maxOf("start"),evL=maxOf("leave"),evR=maxOf("retire");
+  const wS=evS?evS+(S.incStart?0:1):mStart;
+  const endL=evL?evL-1+(S.incLeave?1:0):mEnd,endR=evR?evR-1+(S.incRetire?1:0):mEnd;
+  const wE=Math.min(mEnd,endL,endR);
+  let days;
+  if(evS&&evL&&evS>evL){days=Math.max(0,Math.min(endL,endR)-mStart+1)+Math.max(0,Math.min(mEnd,endR)-wS+1);notes.push("같은 달 휴직 후 복직")}
+  else days=Math.max(0,wE-wS+1);
+  const prorate=days<D;
+  const tblPay=(T[gradeKey(gExp)]||{})[sExp];
+  const items=[];
+  const J=(item,exp,act,judge,extra)=>items.push({item,exp,act,judge,diff:typeof exp==="number"&&typeof act==="number"&&isFinite(act)?act-exp:"",...extra});
+  const nEq=(a,e)=>typeof a==="number"&&Number.isFinite(a)&&Math.abs(a-e)<=tol;
+  // 빈칸·숫자가 아닌 값은 이유와 대장 행 번호를 적어 보여 줌
+  const bad=raw=>{const s=String(raw??"").trim();return(s===""?"값 없음":"숫자 아님: "+s)+` (대장 ${l._r}행)`};
+  const A=raw=>{const n=num(raw);return Number.isFinite(n)?n:bad(raw)};
+  J("직급",String(gExp??""),String(l.grade??"").trim()===""?bad(""):String(l.grade),gradeKey(l.grade)===gradeKey(gExp)?"정상":"오류",{basis});
+  const sL=stepNum(l.step);J("호봉",sExp,Number.isFinite(sL)?sL:bad(l.step),sL===sExp?"정상":"오류",{basis});
+  const pay=A(l.pay);
+  if(tblPay==null)J("본봉(봉급표)","봉급표에 없음",pay,"의심");else J("본봉(봉급표)",tblPay,pay,nEq(pay,tblPay)?"정상":"오류");
+  // 계산 근거 (담당자가 기대값을 바로 검산할 수 있게)
+  const d8=s=>dateStr(s);
+  const evTxt=ev.length?ev.map(o=>`${o.type||"(빈칸)"} ${isFinite(o.date)?d8(o.date):"날짜 없음"}`).join(", "):"당월 발령 없음";
+  const rule=[evS?`시작일 당일 ${S.incStart?"포함":"제외"}`:"",evL?`휴직일 당일 ${S.incLeave?"포함":"제외"}`:"",evR?`퇴직일 당일 ${S.incRetire?"포함":"제외"}`:""].filter(Boolean).join(", ");
+  const rng=(a,b)=>b>=a?`${d8(a)}~${d8(b)}`:"";
+  const span=evS&&evL&&evS>evL?[rng(mStart,Math.min(endL,endR)),rng(wS,Math.min(mEnd,endR))].filter(Boolean).join(" + "):rng(wS,wE);
+  const calcDays=`근무 ${span||"없음"} = ${days}일 (${evTxt}${rule?"; "+rule:""})`;
+  const dL=A(l.days);J("근무일수",days,dL,dL===days?"정상":"오류",{calc:calcDays});
+  const bp=A(l.basePay);
+  if(tblPay==null)J("지급본봉","봉급표에 없음",bp,"의심",{calc:`봉급표에 ${gExp} ${sExp}호봉 금액이 없음`});else{const e=floorTo(tblPay*days/D,Number(S.roundPay));J("지급본봉",e,bp,nEq(bp,e)?"정상":"오류",{calc:`봉급표 ${gExp} ${sExp}호봉 ${fmt(tblPay)}원 × ${days}일 ÷ ${D}일 = ${fmt(e)}원 (${fmt(Number(S.roundPay))}원 미만 절사)`})}
+  const dedJ=(ok)=>ok?"정상":prorate?"의심":"오류";
+  const baseMiss=(label,raw)=>`기준값 없음: ${label} ${bad(raw)}`;
+  let hiExp=null;
+  if(hasPen){const b=num(l.penBase),a=A(l.pen);if(!Number.isFinite(b))J("기여금",baseMiss("기준소득월액",l.penBase),a,"오류");else{const e=floorTo(b*S.penRate/100,Number(S.roundDed));J("기여금",e,a,dedJ(nEq(a,e)))}}else J("기여금","","","미검증");
+  if(hasHi){const b=num(l.hiBase),a=A(l.hi);if(!Number.isFinite(b))J("건강보험료",baseMiss("보수월액",l.hiBase),a,"오류");else{hiExp=floorTo(b*S.hiRate/100*S.hiShare/100,Number(S.roundDed));J("건강보험료",hiExp,a,dedJ(nEq(a,hiExp)))}}else J("건강보험료","","","미검증");
+  if(hasLt){const a=A(l.lt);if(hiExp==null)J("장기요양보험료",baseMiss("보수월액",l.hiBase),a,"오류");else{const e=floorTo(hiExp*S.ltRate/100,Number(S.roundDed));J("장기요양보험료",e,a,dedJ(nEq(a,e)))}}else J("장기요양보험료","","","미검증");
+  const unkT=[...new Set(ev.filter(o=>catOf(o.type)==="unknown").map(o=>o.type||"(빈칸)"))];
+  if(unkT.length){notes.push(`발령구분 "${unkT.join('", "')}" 분류 확인 필요`);for(const i of items)if((i.item==="근무일수"||i.item==="지급본봉")&&i.judge==="오류")i.judge="의심"}
+  if(notes.length)items.push({item:"특이사항",exp:"",act:notes.join("; "),judge:"의심",diff:""});
+  const overall=items.some(i=>i.judge==="오류")?"오류":items.some(i=>i.judge==="의심")?"의심":"정상";
+  const reason=items.filter(i=>i.judge==="오류"||i.judge==="의심").map(i=>{if(i.item==="특이사항")return i.act;const why=[i.act,i.exp].find(v=>typeof v==="string"&&/값 없음|숫자 아님/.test(v));return why?`${i.item} ${i.judge}(${why})`:`${i.item} ${i.judge}`}).join(", ");
+  people.push({id:l.id,name:String(l.name??""),l,items,overall,reason,prorate,days,ev,basis,_row:l._row})}
+ // 누락: 발령 있으나 대장 없음
+ const inLedger=new Set(L.map(l=>l.id));const missing=[];
+ for(const[id,ev]of Object.entries(byId))if(!inLedger.has(id)){const last=ev[ev.length-1];const end=ev.some(o=>cat(o.type)==="leave"||cat(o.type)==="retire");
+  missing.push({id,name:String(last.name||""),types:ev.map(o=>o.type).join(", "),date:dateStr(last.date),judge:end?"의심":"오류",note:end?"휴직·퇴직 발령: 근무일이 없으면 정상일 수 있음":"발령이 대장에 반영되지 않음"})}
+ // 오류·의심 항목
+ const issues=[];for(const p of people)for(const it of p.items)if(it.judge==="오류"||it.judge==="의심")issues.push({key:p.id+"|"+it.item,id:p.id,name:p.name,...it});
+ for(const m of missing)issues.push({key:m.id+"|누락",id:m.id,name:m.name,item:"변동 대상자 누락",exp:"대장 반영",act:"대장에 없음 ("+m.types+" "+m.date+")",judge:m.judge,diff:""});
+ R={y,mo,mStart,mEnd,D,people,issues,missing,inMonth,badDate,hasPen,hasHi,hasLt,hasPrev,ranAt:new Date()};
+ renderResults();renderIssues();renderChecklist();
+ $("#nRes").textContent=people.length;$("#nIss").textContent=issues.length;
+ $("#runHint").textContent=`검증했습니다 (${R.ranAt.toLocaleTimeString("ko-KR")}).`;return true}
+
+/* ============ 화면: 결과 ============ */
+const mask=n=>{n=String(n||"");if(!$("#maskName").checked||n.length<2)return n;return n.length===2?n[0]+"*":n[0]+"*".repeat(n.length-2)+n[n.length-1]};
+function renderResults(){
+ $("#resEmpty").style.display="none";$("#resBody").style.display="";
+ const c=k=>R.people.filter(p=>p.overall===k).length;
+ $("#kpis").innerHTML=`<div class="kpi"><div class="l">검증 인원</div><div class="v">${R.people.length}</div></div><div class="kpi e"><div class="l">오류</div><div class="v">${c("오류")}</div></div><div class="kpi s"><div class="l">의심</div><div class="v">${c("의심")}</div></div><div class="kpi o"><div class="l">정상</div><div class="v">${c("정상")}</div></div><div class="kpi e"><div class="l">발령 있으나 대장 없음</div><div class="v">${R.missing.length}</div></div><div class="kpi"><div class="l">일할 대상</div><div class="v">${R.people.filter(p=>p.prorate).length}</div></div>`;
+ const f=$("#fltRes").value,q=$("#qRes").value.trim();
+ const cols=["직급","호봉","본봉(봉급표)","근무일수","지급본봉","기여금","건강보험료","장기요양보험료"];
+ let h="",n=0;
+ for(const p of R.people){if(f&&p.overall!==f)continue;if(q&&!(p.id.includes(q)||p.name.includes(q)))continue;n++;
+  h+=`<div class="icard ${p.overall}"><div class="top"><span class="pill ${p.overall}">${p.overall}</span><b>${esc(mask(p.name))}</b><span>${esc(p.id)}</span></div><dl class="kv">`;
+  for(const c of cols){const it=p.items.find(i=>i.item===c);const cls=it.judge==="오류"?"bad":it.judge==="의심"?"sus":"";
+   h+=`<dt>${c==="본봉(봉급표)"?"월봉급액":c}</dt><dd class="${cls}">${esc(it.judge==="미검증"?"-":fmt(it.act))}${(it.judge==="오류"||it.judge==="의심")&&it.exp!==""?`<span class="expl">기대 ${esc(fmt(it.exp))}</span>`:""}</dd>`}
+  h+=`</dl>${p.reason?`<p class="why"><span class="lbl" style="display:inline;margin:0">사유</span> ${esc(p.reason)}</p>`:""}</div>`}
+ $("#tblRes").innerHTML=h||'<div class="card empty">해당하는 직원이 없습니다.</div>'}
+function renderIssues(){
+ $("#issEmpty").style.display="none";$("#issBody").style.display="";
+ const f=$("#fltIss").value;
+ let h="";let n=0;
+ R.issues.forEach(it=>{const a=ACT[it.key]||{};if(f==="todo"&&a.res)return;if(f&&f!=="todo"&&it.judge!==f)return;n++;
+  const k=esc(it.key),opts=[...ACT_OPTS,...(a.res&&!ACT_OPTS.includes(a.res)?[a.res]:[])];
+  const hasNum=it.exp!==""||it.act!=="";
+  h+=`<div class="icard ${it.judge}${a.res?" done":""}"><div class="top"><span class="no">${n}</span><span class="pill ${it.judge}">${it.judge}</span><b>${esc(mask(it.name))}</b><span>${esc(it.id)} · ${esc(it.item)}</span>${a.res?'<span class="pill 정상">확인함</span>':""}</div>`+
+   (hasNum?`<dl class="kv">${it.item==="특이사항"?`<dt>내용</dt><dd>${esc(fmt(it.act))}</dd>`:`<dt>기대값</dt><dd>${esc(fmt(it.exp))}</dd><dt>대장값</dt><dd>${esc(fmt(it.act))}</dd>${it.diff!==""?`<dt>차이</dt><dd><b>${esc(fmt(it.diff))}</b></dd>`:""}`}</dl>`:"")+
+   (it.calc?`<div class="calc">${esc(it.calc)}</div>`:"")+
+   `<span class="lbl">확인 결과</span><div class="choices" role="group" aria-label="확인 결과">${opts.map(o=>`<button type="button" data-k="${k}" data-v="${esc(o)}" aria-pressed="${a.res===o}">${esc(o)}</button>`).join("")}</div>`+
+   `<label class="lbl" for="why-${n}">사유</label><input class="w" id="why-${n}" data-k="${k}" data-f="why" value="${esc(a.why||"")}" placeholder="사유를 적어 주세요"></div>`});
+ if(!n)h=`<div class="card empty">해당하는 항목이 없습니다.</div>`;
+ $("#tblIss").innerHTML=h;
+ $("#tblIss").querySelectorAll("input[data-k]").forEach(el=>el.onchange=()=>{const k=el.dataset.k;ACT[k]=ACT[k]||{};ACT[k][el.dataset.f]=el.value;actDirty=true;renderChecklist()});
+ $("#tblIss").querySelectorAll("button[data-k]").forEach(el=>el.onclick=()=>{const k=el.dataset.k;ACT[k]=ACT[k]||{};ACT[k].res=ACT[k].res===el.dataset.v?"":el.dataset.v;actDirty=true;
+  const card=el.closest(".icard"),y=card.getBoundingClientRect().top;renderIssues();renderChecklist();
+  const again=[...$("#tblIss").querySelectorAll("button[data-k]")].find(b=>b.dataset.k===k);if(again){const c2=again.closest(".icard");window.scrollBy(0,c2.getBoundingClientRect().top-y);again.closest(".choices").querySelector('[aria-pressed="true"]')?.focus()}});
+ const total=R.issues.length,todo=R.issues.filter(i=>!(ACT[i.key]&&ACT[i.key].res)).length;
+ $("#issTitle").textContent=total?`확인할 항목 ${total}건 중 ${todo}건 남음`:"확인할 항목이 없습니다";
+ const pr=$("#issProg");pr.querySelector("i").style.width=(total?Math.round((total-todo)/total*100):100)+"%";pr.setAttribute("aria-label",`${total}건 중 ${total-todo}건 확인함`);
+ if(typeof updateSteps==="function")updateSteps();
+ $("#missBox").innerHTML=R.missing.length?`<table class="stack"><tr class="hd"><th>식별자</th><th>성명</th><th>발령</th><th>발령일</th><th>판정</th><th>설명</th></tr>${R.missing.map(m=>`<tr><td data-label="식별자">${esc(m.id)}</td><td data-label="성명">${esc(mask(m.name))}</td><td data-label="발령">${esc(m.types)}</td><td data-label="발령일">${m.date}</td><td data-label="판정"><span class="pill ${m.judge}">${m.judge}</span></td><td data-label="설명">${esc(m.note)}</td></tr>`).join("")}</table><p class="hint">위 항목도 오류·의심 목록에 "변동 대상자 누락"으로 들어 있어 조치 결과를 적을 수 있습니다.</p>`:'<p class="hint">없습니다.</p>'}
+
+/* ============ 체크리스트 ============ */
+const CHK={};  // 번호 -> {ok, note}
+function checkRows(){
+ const cnt=items=>R.issues.filter(i=>items.includes(i.item)).length;
+ const todo=items=>R.issues.filter(i=>items.includes(i.item)&&!(ACT[i.key]&&ACT[i.key].res)).length;
+ const miss=["ledger","orders","prev"].reduce((a,k)=>a+(MAP[k]?MAP[k].missing.filter(m=>m[1]).length:0),0);
+ const dedOn=R.hasPen||R.hasHi||R.hasLt;
+ const rows=[
+  ["자료 불러오기·필수 열 확인","F-01",["ledger","orders","prev","table"].filter(k=>SRC[k]).length+"개 자료",miss+(R.badDate.length?R.badDate.length:0),null,miss?"필수 열 확인 필요":R.badDate.length?`발령일 읽기 실패 ${R.badDate.length}건`:(R.hasPrev?"이상 없음":"이상 없음 (전월 대장 미제공)")],
+  ["봉급표·공제 요율이 대상 월 기준으로 갱신됐는지 점검","기준","-","",null,"담당자 확인"],
+  ["발령·호봉 변동 반영 대조","F-02",R.people.length+"명",cnt(["직급","호봉"]),todo(["직급","호봉"])],
+  ["본봉이 봉급표 금액과 맞는지 확인","F-03",R.people.length+"명",cnt(["본봉(봉급표)"]),todo(["본봉(봉급표)"])],
+  ["중간 입·퇴직·휴직·복직자 일할 계산 재검산","F-04",R.people.filter(p=>p.prorate).length+"명",cnt(["근무일수","지급본봉"]),todo(["근무일수","지급본봉"])],
+  ["변동 대상자 누락 확인 (발령↔대장)","F-05",R.inMonth.length+"건 발령",cnt(["변동 대상자 누락","특이사항"]),todo(["변동 대상자 누락","특이사항"])],
+  ["공제액 재검산 (기여금·건강보험·장기요양)","F-08",dedOn?R.people.length+"명":"-",dedOn?cnt(["기여금","건강보험료","장기요양보험료"]):"",dedOn?todo(["기여금","건강보험료","장기요양보험료"]):null,dedOn?null:"미수행 (공제 열 없음)"],
+  ["오류·의심 항목 전건 확인·사유 기록","F-10",R.issues.length+"건",R.issues.length,R.issues.filter(i=>!(ACT[i.key]&&ACT[i.key].res)).length],
+  ["도구 결과는 판단 보조이며, 의심 항목은 담당자가 직접 확인함","원칙","-","",null,"담당자 확인"]];
+ return rows.map((r,i)=>{let auto=r[5];if(auto==null){auto=r[4]>0?`미조치 ${r[4]}건`:r[3]>0?`조치 완료 (${r[3]}건)`:"이상 없음"}return{no:i+1,title:r[0],fn:r[1],target:r[2],found:r[3],todo:r[4]==null?"":r[4],auto}})}
+function renderChecklist(){
+ if(!R)return;$("#chkEmpty").style.display="none";$("#chkBody").style.display="";
+ $("#chkMonth").textContent=`${R.y}년 ${R.mo}월`;if(!$("#chkDate").value)$("#chkDate").value=dateStr(toSerial(new Date().toISOString().slice(0,10)));
+ const rows=checkRows();
+ let h=`<tr class="hd"><th>번호</th><th>검증 항목</th><th>기능</th><th>대상</th><th>오류·의심</th><th>미조치</th><th>자동 판정</th><th>담당자 확인</th><th>비고</th></tr>`;
+ for(const r of rows){const c=CHK[r.no]||{};const cls=/미조치|필요|실패/.test(r.auto)?"bad":/담당자|미수행/.test(r.auto)?"sus":"";
+  h+=`<tr><td class="num" data-label="번호">${r.no}</td><td data-label="검증 항목">${esc(r.title)}</td><td data-label="기능">${r.fn}</td><td data-label="대상">${esc(r.target)}</td><td class="num" data-label="오류·의심">${esc(fmt(r.found))}</td><td class="num" data-label="미조치">${esc(fmt(r.todo))}</td><td class="${cls}" data-label="자동 판정">${esc(r.auto)}</td><td data-label="담당자 확인"><label class="chk"><input type="checkbox" data-c="${r.no}" ${c.ok?"checked":""} aria-label="${r.no}번 담당자 확인"></label></td><td data-label="비고"><input class="w" data-n="${r.no}" value="${esc(c.note||"")}" aria-label="${r.no}번 비고"></td></tr>`}
+ $("#tblChk").innerHTML=h;
+ const todoN=R.issues.filter(i=>!(ACT[i.key]&&ACT[i.key].res)).length;
+ $("#chkStatus").innerHTML=todoN?`<span class="pill 의심">확인 안 한 항목 ${todoN}건</span> 2단계에서 확인 결과를 마저 적거나, 그대로 내려받을 수 있습니다. 체크리스트의 검증일·담당자·확인·비고도 엑셀에 함께 담깁니다.`:`<span class="pill 정상">모든 항목 확인함</span> 아래 체크리스트를 채운 뒤 내려받으면 함께 담깁니다.`;
+ $("#tblChk").querySelectorAll("[data-c]").forEach(el=>el.onchange=()=>{(CHK[el.dataset.c]=CHK[el.dataset.c]||{}).ok=el.checked;actDirty=true});
+ $("#tblChk").querySelectorAll("[data-n]").forEach(el=>el.onchange=()=>{(CHK[el.dataset.n]=CHK[el.dataset.n]||{}).note=el.value;actDirty=true})}
+
+/* ============ 결과 엑셀 ============ */
+function exportResult(){if(!R)return;actDirty=false;download(buildResult(),`급여대장_검증결과_${S.month}.xlsx`);toast("결과 엑셀을 내려받았습니다. 기존 급여 자료와 같은 기준으로 보관하세요.")}
+function buildResult(){
+ const H=STY.hdr,C=STY.cell;const masked=$("#maskName").checked;const nm=n=>masked?mask(n):n;
+ const hc=a=>a.map(v=>({v,s:H}));
+ // 1. 검증결과_대장 (F-07): 원본 대장 + 판정 + 사유
+ const m=MAP.ledger;const nameIdx=m.idx.name;
+ const s1={name:"검증결과_대장",freeze:1,rows:[hc(["검증판정","검증사유",...m.headers])],widths:[10,50,...m.headers.map(()=>13)]};
+ for(const p of R.people){const row=p._row.map((v,i)=>({v:(i===nameIdx?nm(v):v),s:typeof v==="number"?STY.num:C}));s1.rows.push([{v:p.overall,s:STY[p.overall]},{v:p.reason,s:C},...row])}
+ // 2. 오류의심목록 (F-06, F-10)
+ const s2={name:"오류의심목록",freeze:1,widths:[6,12,10,18,8,16,30,12,60,20,40],rows:[hc(["번호","식별자","성명","항목","판정","기대값","대장값","차이","계산 근거","확인결과","사유"])]};
+ R.issues.forEach((it,i)=>{const a=ACT[it.key]||{};s2.rows.push([{v:i+1,s:C},{v:it.id,s:C},{v:nm(it.name),s:C},{v:it.item,s:C},{v:it.judge,s:STY[it.judge]},{v:it.exp,s:typeof it.exp==="number"?STY.num:C},{v:it.act,s:typeof it.act==="number"?STY.num:C},{v:it.diff,s:typeof it.diff==="number"?STY.num:C},{v:it.calc||"",s:C},{v:a.res||"",s:C},{v:a.why||"",s:C}])});
+ // 3. 누락대상자
+ const s3={name:"누락대상자",widths:[12,10,24,12,8,40],rows:[hc(["식별자","성명","발령","발령일","판정","설명"])]};
+ for(const x of R.missing)s3.rows.push([{v:x.id,s:C},{v:nm(x.name),s:C},{v:x.types,s:C},{v:x.date,s:C},{v:x.judge,s:STY[x.judge]},{v:x.note,s:C}]);
+ // 4. 체크리스트 (F-09)
+ const s4={name:"검증체크리스트",widths:[6,46,8,14,10,10,24,12,30],merges:["A1:F1"],rows:[[{v:"급여 대장 검증 체크리스트",s:STY.title},"","","","","",{v:"담당",s:H},{v:"팀장",s:H},{v:"과장",s:H}],
+  ["대상 월",`${R.y}년 ${R.mo}월`,"","","","",{v:"",s:C},{v:"",s:C},{v:"",s:C}],["검증일",$("#chkDate").value],["담당자",$("#chkWho").value],[],
+  hc(["번호","검증 항목","기능","대상","오류·의심","미조치","자동 판정","담당자 확인","비고"])]};
+ for(const r of checkRows()){const c=CHK[r.no]||{};s4.rows.push([{v:r.no,s:C},{v:r.title,s:C},{v:r.fn,s:C},{v:r.target,s:C},{v:r.found,s:C},{v:r.todo,s:C},{v:r.auto,s:/미조치|필요|실패/.test(r.auto)?STY.오류:/담당자|미수행/.test(r.auto)?STY.의심:STY.정상},{v:c.ok?"○":"",s:C},{v:c.note||"",s:C}])}
+ s4.rows.push([],["※ 이 도구의 결과는 판단 보조 자료이며, 최종 확인은 담당자가 합니다. 소득세·수당·근태는 검증 범위에 포함되지 않았습니다."]);
+ // 5. 적용기준
+ const s5={name:"적용기준",widths:[34,40],rows:[hc(["항목","값"])]};
+ const add=(k,v)=>s5.rows.push([{v:k,s:C},{v:v,s:typeof v==="number"?STY.num:C}]);
+ add("검증 실행 시각",R.ranAt.toLocaleString("ko-KR"));add("대상 월",S.month);
+ for(const k of["ledger","orders","prev","table"])add(SPEC[k].label+" 파일",SRC[k]?SRC[k].fileName:"(미제공)");
+ for(const list of Object.values(SETDEF))for(const[k,label]of list)add(label,typeof S[k]==="boolean"?(S[k]?"예":"아니오"):S[k]);
+ add("성명 가리기",masked?"예":"아니오");
+ return buildXlsx([s1,s2,s3,s4,s5])}
+
+/* ============ 예시 자료 (가명) ============ */
+function sampleData(){
+ const G={"9급":[1900000,65000],"8급":[1980000,70000],"7급":[2100000,76000],"6급":[2320000,84000],"5급":[2680000,93000],"4급":[3050000,101000]};
+ const pay=(g,s)=>G[g][0]+G[g][1]*(s-1);
+ const table=[["직급",...Array.from({length:20},(_,i)=>i+1)]];for(const g in G)table.push([g,...Array.from({length:20},(_,i)=>pay(g,i+1))]);
+ const fl=(x,u)=>Math.floor(Math.round(x*1e4)/1e4/u+1e-9)*u;
+ const P=[// id, 대장직급, 대장호봉, 근무일수, 비고
+  ["E001","9급",3],["E002","8급",6],["E003","7급",9],["E004","6급",12],["E005","5급",8],["E006","7급",4],["E007","8급",2],["E008","6급",15],["E009","9급",7],["E010","7급",11],
+  ["E011","7급",10],["E012","8급",6],["E013","9급",3],["E014","9급",1,17],["E015","6급",12,20],["E016","7급",8,9],["E017","8급",7,24],["E018","7급",5],["E019","6급",6],["E020","8급",9],
+  ["E022","6급",5],["E023","5급",3],["E024","6급",1]];
+ const names=["김가온","이나래","박다솜","최라온","정마루","강바다","조사랑","윤아라","장자연","임차미","한카이","오타래","서파랑","신하늘","권가람","황나린","안다온","송라희","류미르","홍보라","전새봄","고아름","문하람"];
+ const ledger=[["식별자","성명","직급","호봉","월봉급액","근무일수","지급본봉","기준소득월액","보수월액","기여금","건강보험료","장기요양보험료"]];
+ const D=31;
+ P.forEach(([id,g,s,days=D],i)=>{let p=pay(g,s);if(id==="E020")p+=10000;
+  let bp=fl(p*days/D,1);
+  const pb=Math.round(p*1.55/1000)*1000,hb=Math.round(p*1.45/1000)*1000;
+  let pen=fl(pb*0.09,10),hi=fl(hb*0.0719*0.5,10),lt=fl(hi*0.1314,10);
+  if(id==="E018")pen+=1000;if(id==="E019")hi-=500;
+  ledger.push([id,names[i],g,s,p,days,bp,pb,hb,pen,hi,lt])});
+ const prev=[["식별자","성명","직급","호봉"]];
+ P.forEach(([id,g,s],i)=>{if(["E014","E017","E023"].includes(id))return;let pg=g,ps=s;
+  if(id==="E011"){pg="7급";ps=10}if(id==="E012")ps=5;if(id==="E022")ps=4;if(id==="E024"){pg="7급";ps=12}
+  prev.push([id,names[i],pg,ps])});
+ prev.push(["E021","백도담","7급",6]);
+ const orders=[["식별자","성명","발령구분","발령일","발령후 직급","발령후 호봉"],
+  ["E011","한카이","승진","2026-12-01","6급",9],["E012","오타래","승급","2026-12-01","8급",6],["E013","서파랑","승급","2026-12-01","9급",4],
+  ["E014","신하늘","신규임용","2026-12-15","9급",1],["E015","권가람","퇴직","2026-12-20","6급",12],["E016","황나린","휴직","2026-12-10","7급",8],
+  ["E017","안다온","복직","2026-12-08","8급",7],["E021","백도담","전보","2026-12-01","7급",6],
+  ["E024","문하람","승진","2026-12-01","6급",1],["E024","문하람","전보","2026-12-01","6급",1],["E004","최라온","승급","2026-11-01","6급",12]];
+ return{ledger,orders,prev,table}}
+function loadSample(){const d=sampleData();const nm={ledger:"예시_급여대장.xlsx",orders:"예시_발령내역.xlsx",prev:"예시_전월급여대장.xlsx",table:"예시_봉급표.xlsx"};
+ for(const k in d)SRC[k]={fileName:nm[k]+" (예시)",sheet:{rows:d[k]}};S.month="2026-12";saveSettings();syncMonth();renderSettings();remap();run();show("issue");toast("가명 예시 자료로 검증했습니다.")}
+function downloadSamples(){const d=sampleData();const nm={ledger:"예시_급여대장",orders:"예시_발령내역",prev:"예시_전월급여대장",table:"예시_봉급표"};
+ for(const k in d){const rows=d[k].map((r,i)=>r.map(v=>i===0?{v,s:STY.hdr}:{v,s:typeof v==="number"?STY.num:STY.cell}));setTimeout(()=>download(buildXlsx([{name:nm[k],rows,widths:d[k][0].map(()=>13),freeze:1}]),nm[k]+".xlsx"),0)}}
+
+/* ============ 연결 ============ */
+/* 단계 표시: 기준 설정은 1단계, 전체 직원 결과는 2단계에 속함 */
+const STEP_OF={load:"load",rule:"load",issue:"issue",result:"issue",check:"check"};
+function updateSteps(){
+ const todo=R?R.issues.filter(i=>!(ACT[i.key]&&ACT[i.key].res)).length:1;
+ document.querySelectorAll("nav.steps button").forEach(b=>b.classList.toggle("done",!!R&&(b.dataset.tab==="load"||(b.dataset.tab==="issue"&&todo===0))))}
+function show(t){const st=STEP_OF[t]||t;
+ document.querySelectorAll("nav.steps button").forEach(b=>{b.classList.toggle("on",b.dataset.tab===st);if(b.dataset.tab===st)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current")});
+ document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="tab-"+t));updateSteps();window.scrollTo(0,0)}
+document.querySelectorAll("nav.steps button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>show(b.dataset.go));
+$("#btnRun").onclick=()=>{if(run())show("issue");else if(settingErrors().length)show("rule");else show("load")};
+$("#monthQuick").onchange=e=>{S.month=e.target.value;saveSettings();syncMonth();renderSettings();if(R)run()};
+$("#fltRes").onchange=renderResults;$("#qRes").oninput=renderResults;
+$("#maskName").onchange=()=>{renderResults();renderIssues()};
+$("#fltIss").onchange=renderIssues;
+$("#chkDate").onchange=()=>{actDirty=true};$("#chkWho").onchange=()=>{actDirty=true};
+$("#btnActImport").onclick=()=>$("#actFile").click();
+$("#actFile").onchange=e=>{const f=e.target.files[0];if(f)importActions(f);e.target.value=""};
+$("#btnExport").onclick=exportResult;$("#btnExport2").onclick=exportResult;$("#btnExport3").onclick=exportResult;
+$("#btnSample").onclick=loadSample;$("#btnSampleDl").onclick=downloadSamples;
+$("#btnSetExport").onclick=()=>download(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}),"급여검증_기준.json");
+$("#btnSetImport").onclick=()=>$("#setFile").click();
+$("#setFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const msg=$("#setImportMsg");
+ let o;try{o=JSON.parse(await f.text())}catch(err){msg.textContent="✖ 기준 파일을 읽지 못했습니다. 이 도구의 '기준 파일로 내보내기'로 만든 .json 파일인지 확인해 주세요. 기준은 바뀌지 않았습니다.";msg.style.color="var(--err)";return}
+ const p=settingsProblems(o);
+ if(p.length){msg.textContent="✖ 기준 파일에 고칠 값이 있어 불러오지 않았습니다 (기준은 바뀌지 않음): "+p.join(" / ");msg.style.color="var(--err)";return}
+ S=cleanSettings(o);saveSettings();syncMonth();renderSettings();remap();if(R)run();msg.textContent="기준 파일을 불러왔습니다.";msg.style.color="";toast("기준 파일을 불러왔습니다.")};
+$("#btnSetReset").onclick=()=>{if(!confirm("기준을 기본값으로 되돌릴까요?"))return;S=structuredClone(DEFAULTS);saveSettings();syncMonth();renderSettings();remap();if(R)run()};
+syncMonth();renderSettings();renderDrops();
+</script>
+</body>
+</html>

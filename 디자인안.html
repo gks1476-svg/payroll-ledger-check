@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>급여 대장 검증 도구 — 디자인 안 3개</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--line:#d5dae0;--ink:#1f2329;--mute:#4f5660;--pri:#1d4e89;--pri2:#e8eff8;
+--err:#b71c1c;--errbg:#fdecea;--sus:#7a5600;--susbg:#fff4d6;--ok:#2e6b31;--okbg:#e8f4ea;--fw:375px}
+*{box-sizing:border-box}
+body{margin:0;font-family:"맑은 고딕","Malgun Gothic",sans-serif;font-size:16px;line-height:1.55;color:var(--ink);background:var(--bg)}
+.page{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:20px;margin:0 0 10px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 10px}
+.note{color:var(--mute)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:0 0 16px}
+.rec{border:2px solid var(--pri)}
+ol.prob{margin:0;padding-left:22px}ol.prob li{margin-bottom:8px}
+
+/* 보는 폭 */
+.viewbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
+.seg{display:inline-flex;border:1px solid var(--pri);border-radius:8px;overflow:hidden}
+.seg button{min-height:48px;padding:0 18px;border:0;background:#fff;color:var(--pri);font:inherit;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--pri);color:#fff;font-weight:700}
+.designs{display:flex;gap:20px;align-items:flex-start;overflow-x:auto;padding-bottom:12px}
+.design{flex:0 0 var(--fw);max-width:100%}
+.design>header{margin-bottom:8px}
+.design>header .tag{display:inline-block;font-weight:700;color:var(--pri)}
+.frame{container-type:inline-size;background:var(--bg);border:2px solid #9aa3ad;border-radius:12px;overflow:hidden;position:relative}
+.pc .frame{border-radius:6px}
+.pros{margin-top:10px}
+.pros dt{font-weight:700}.pros dd{margin:0 0 6px}
+@media (max-width:760px){.viewbar{display:none}.designs{flex-direction:column;overflow:visible}.design{flex:none;width:100%}}
+
+/* ===== 화면 안 공통 부품 (모두 16px 이상, 누르는 곳 48px 이상) ===== */
+.m{font-size:16px}
+.m .bar{background:var(--pri);color:#fff;padding:12px 14px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}
+.m .bar b{font-size:18px}
+.m .sec{padding:14px}
+.m .lbl{display:block;font-weight:700;margin:0 0 6px;color:var(--mute)}
+.m .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border:1px solid var(--pri);border-radius:8px;background:#fff;color:var(--pri);font:inherit;font-weight:700;cursor:pointer;text-align:center}
+.m .btn.p{background:var(--pri);color:#fff}
+.m .btn.w{width:100%}
+.m .btn.sm{padding:0 12px}
+.m .card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 12px}
+.m .pill{display:inline-block;padding:0 10px;border-radius:12px;font-weight:700;line-height:28px}
+.m .err{background:var(--errbg);color:var(--err)}.m .sus{background:var(--susbg);color:var(--sus)}.m .ok{background:var(--okbg);color:var(--ok)}
+.m .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.m .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
+.m .kv dt{color:var(--mute)}.m .kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.m .calc{background:var(--pri2);border-radius:6px;padding:8px 10px;margin:8px 0}
+.m .choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.m .choices .btn{font-weight:400;padding:0 8px}
+.m .choices .btn.on{background:var(--pri);color:#fff;font-weight:700}
+.m input.t,.m select.t{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;padding:0 12px;font:inherit;background:#fff}
+.m .files{list-style:none;margin:0;padding:0}
+.m .files li{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;border-bottom:1px solid var(--line)}
+.m .divider{background:#c9cfd6;color:#333;font-weight:700;padding:6px 14px}
+.m table{border-collapse:collapse;width:100%;background:#fff}
+.m th,.m td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
+.m th{color:var(--mute);font-weight:700}
+
+/* ===== 안 A: 단계별 화면 ===== */
+.A .steps{display:flex;list-style:none;margin:0;padding:0;background:#fff;border-bottom:1px solid var(--line)}
+.A .steps li{flex:1;text-align:center;padding:10px 4px;color:var(--mute);border-bottom:4px solid transparent}
+.A .steps li.on{color:var(--pri);font-weight:700;border-bottom-color:var(--pri)}
+.A .steps li.done{color:var(--ok)}
+.A .drop{border:2px dashed #8b95a1;border-radius:10px;background:#fff;padding:18px 12px;text-align:center;margin:0 0 12px}
+.A .progress{height:12px;background:#dde3ea;border-radius:6px;overflow:hidden;margin:6px 0 12px}
+.A .progress i{display:block;height:100%;width:11%;background:var(--ok)}
+.A .wrap{max-width:720px;margin:0 auto}
+@container (min-width:700px){.A .cards2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.A .cards2 .card{margin:0}}
+
+/* ===== 안 B: 목록과 상세 두 칸 ===== */
+.B .strip{background:#fff;border-bottom:1px solid var(--line);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.B .counts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px 0}
+.B .counts button{min-height:56px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;text-align:left;padding:6px 12px;cursor:pointer}
+.B .counts button b{display:block;font-size:22px}
+.B .counts button.on{border:2px solid var(--pri);background:var(--pri2)}
+.B .split{display:block}
+.B .plist{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.B .plist li{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:56px;padding:6px 12px;border-bottom:1px solid var(--line)}
+.B .plist li.on{background:var(--pri2);box-shadow:inset 4px 0 0 var(--pri)}
+.B .plist li:last-child{border-bottom:0}
+.B .detail{margin-top:14px}
+.B .item{border-top:1px solid var(--line);padding:12px 0}
+.B .item:first-of-type{border-top:0}
+.B .phone-only{display:block}
+@container (min-width:700px){
+ .B .counts{grid-template-columns:repeat(4,1fr)}
+ .B .split{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+ .B .detail{margin-top:0}
+ .B .phone-only{display:none}
+ .B .item-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+}
+
+/* ===== 안 C: 한 장 흐름 + 아래 고정 버튼 ===== */
+.C .toc{display:none}
+.C .body{padding-bottom:84px}
+.C .num-h{display:flex;gap:10px;align-items:baseline;margin:0 0 8px}
+.C .num-h span{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--pri);color:#fff;font-weight:700;flex:none}
+.C .sum{display:flex;flex-wrap:wrap;gap:8px 18px}
+.C details{border-bottom:1px solid var(--line);background:#fff}
+.C summary{list-style:none;display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;min-height:56px;padding:6px 10px;cursor:pointer}
+.C summary::-webkit-details-marker{display:none}
+.C summary .st{min-width:64px;text-align:right}
+.C details .in{padding:0 10px 12px}
+.C .sticky{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--line);padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+@container (min-width:700px){
+ .C .layout{display:grid;grid-template-columns:200px 1fr}
+ .C .toc{display:block;border-right:1px solid var(--line);background:#fff;padding:14px}
+ .C .toc ol{margin:0;padding-left:20px}.C .toc li{min-height:44px}
+ .C .toc li.on{font-weight:700;color:var(--pri)}
+ .C summary{grid-template-columns:200px 1fr auto auto}
+ .C .hide-phone{display:block}
+}
+.C .hide-phone{display:none}
+@container (min-width:700px){.C .hide-phone{display:inline}}
+</style>
+</head>
+<body>
+<div class="page">
+ <h1>급여 대장 검증 도구 디자인 안 3개</h1>
+ <p class="note">아직 서비스 화면은 바꾸지 않았습니다. 아래 화면은 배치를 비교하기 위한 그림이며 버튼은 동작하지 않습니다. 예시 값은 예시 자료(가명)에서 가져왔습니다.</p>
+
+ <section class="box rec" aria-labelledby="recH">
+  <h2 id="recH">추천: 안 B (목록과 상세 두 칸)</h2>
+  <p>이 도구로 하루를 줄이는 핵심은 오류·의심 항목을 확인하고 사유를 적는 일인데, 안 B는 남은 건수, 사람 목록, 그 사람의 계산 근거와 입력 칸을 행정망 PC 한 화면에 나란히 보여 주므로 탭을 오가거나 표를 옆으로 넘기지 않아도 됩니다.</p>
+ </section>
+
+ <section class="box" aria-labelledby="probH">
+  <h2 id="probH">지금 화면의 문제 3개</h2>
+  <ol class="prob">
+   <li><b>가장 중요한 일이 늦게 보입니다.</b> 휴대전화 폭에서 검증 실행 버튼은 파일 칸 네 개 아래, 화면 1.6개만큼 내려가야 나옵니다. 오류·의심 목록의 확인 결과·사유 칸은 11열 표의 오른쪽 끝에 있어서, PC에서도 표를 옆으로 넘겨야 보입니다.</li>
+   <li><b>글자와 버튼이 작습니다.</b> 본문은 14px이고, 표 머리글·안내 문구는 13px, 판정 표시와 계산 근거는 12px입니다. 버튼 높이는 34px, 대상 월 칸은 32px입니다.</li>
+   <li><b>휴대전화 폭에서 탭 이름이 쪼개집니다.</b> 탭 5개가 한 줄에 들어가지 않아 "자료 / 불러 / 오기"처럼 세로로 쪼개집니다. 머리글과 탭이 화면 위쪽 268px을 차지하고, 표는 네 열만 보입니다.</li>
+  </ol>
+ </section>
+
+ <div class="viewbar" role="group" aria-label="보는 폭">
+  <span><b>보는 폭</b></span>
+  <span class="seg"><button type="button" data-w="375px" aria-pressed="true">휴대전화 폭 (375px)</button><button type="button" data-w="1000px" aria-pressed="false">PC 폭 (1000px)</button></span>
+  <span class="note">PC 폭에서는 세 안이 옆으로 이어지니 가로로 넘겨 보세요.</span>
+ </div>
+
+ <div class="designs" id="designs">
+
+  <!-- ================= 안 A ================= -->
+  <article class="design">
+   <header><span class="tag">안 A</span> <b>단계별 화면</b>
+    <p class="note">한 번에 한 단계만 보입니다: 1 자료 넣기, 2 확인하기, 3 내려받기. 항목은 카드로 하나씩 처리합니다.</p></header>
+   <div class="frame"><div class="m A">
+    <div class="bar"><b>급여 대장 검증</b><span>2026년 12월</span></div>
+    <ol class="steps"><li class="on">1 자료</li><li>2 확인</li><li>3 내려받기</li></ol>
+    <div class="sec"><div class="wrap">
+     <h3>검증할 파일 4개를 넣어 주세요</h3>
+     <div class="drop"><p>파일을 여기에 한꺼번에 끌어다 놓기</p><button class="btn">파일 고르기</button></div>
+     <ul class="files">
+      <li><span>당월 급여 대장</span><span class="pill ok">넣음</span></li>
+      <li><span>인사 발령 내역</span><span class="pill ok">넣음</span></li>
+      <li><span>봉급표</span><span class="pill ok">넣음</span></li>
+      <li><span>전월 급여 대장 (권장)</span><span class="pill sus">아직</span></li>
+     </ul>
+     <label class="lbl" style="margin-top:12px">대상 월</label><input class="t" type="month" value="2026-12">
+     <p style="margin-top:12px"><button class="btn p w">검증 실행</button></p>
+    </div></div>
+    <div class="divider">검증 후: 2단계 확인 화면</div>
+    <ol class="steps"><li class="done">1 자료</li><li class="on">2 확인</li><li>3 내려받기</li></ol>
+    <div class="sec"><div class="wrap">
+     <h3>확인할 항목 19건 중 17건 남음</h3>
+     <div class="progress" role="img" aria-label="19건 중 2건 끝남"><i></i></div>
+     <div class="cards2">
+      <div class="card">
+       <p><span class="pill err">오류</span> <b>권*람</b> E015 · 지급본봉</p>
+       <dl class="kv"><dt>기대값</dt><dd>1,988,258원</dd><dt>대장값</dt><dd>2,092,903원</dd><dt>차이</dt><dd><b>+104,645원</b></dd></dl>
+       <div class="calc">3,244,000원 × 19일 ÷ 31일 (퇴직 12-20, 퇴직일 당일 제외)</div>
+       <span class="lbl">확인 결과</span>
+       <div class="choices"><button class="btn on">대장 정정</button><button class="btn">정상 확인</button><button class="btn">기준표 수정</button><button class="btn">기타</button></div>
+       <input class="t" placeholder="사유 (예: 퇴직일 반영 누락)">
+      </div>
+      <div class="card">
+       <p><span class="pill err">오류</span> <b>송*희</b> E018 · 기여금</p>
+       <dl class="kv"><dt>기대값</dt><dd>335,340원</dd><dt>대장값</dt><dd>336,340원</dd><dt>차이</dt><dd><b>+1,000원</b></dd></dl>
+       <span class="lbl" style="margin-top:8px">확인 결과</span>
+       <div class="choices"><button class="btn">대장 정정</button><button class="btn">정상 확인</button><button class="btn">기준표 수정</button><button class="btn">기타</button></div>
+      </div>
+     </div>
+     <p><button class="btn p w">3단계: 결과 엑셀 내려받기</button></p>
+    </div></div>
+   </div></div>
+   <dl class="pros"><dt>좋은 점</dt><dd>처음 쓰는 사람도 순서를 놓치지 않습니다. 휴대전화 폭에서도 옆으로 넘길 일이 없습니다.</dd>
+   <dt>아쉬운 점</dt><dd>항목이 많으면 카드가 길게 이어져, 같은 사람의 여러 항목을 한눈에 비교하기 어렵습니다.</dd></dl>
+  </article>
+
+  <!-- ================= 안 B ================= -->
+  <article class="design">
+   <header><span class="tag">안 B</span> <b>목록과 상세 두 칸</b>
+    <p class="note">맨 위에 남은 확인 건수와 내려받기 버튼이 있습니다. 왼쪽 사람 목록에서 고르면 오른쪽에 그 사람의 항목, 계산 근거, 입력 칸이 나옵니다. 자료 넣기는 맨 위 한 줄로 줄어듭니다.</p></header>
+   <div class="frame"><div class="m B">
+    <div class="bar"><b>급여 대장 검증</b><span>2026년 12월</span></div>
+    <div class="strip"><span>파일 4개 넣음 · 10:46 검증</span><button class="btn sm">파일 바꾸기·다시 검증</button></div>
+    <div class="counts">
+     <button class="on"><b>17건</b>남은 확인</button>
+     <button><b>7명</b>오류</button>
+     <button><b>2명</b>의심</button>
+     <button><b>1명</b>대장 누락</button>
+    </div>
+    <div class="sec">
+     <p><button class="btn p w">결과 엑셀 내려받기</button></p>
+     <div class="split">
+      <ul class="plist" aria-label="확인할 사람">
+       <li class="on"><span><b>권*람</b> E015<br><span class="note">근무일수, 지급본봉</span></span><span class="pill err">2건</span></li>
+       <li><span><b>한*이</b> E011<br><span class="note">직급, 호봉, 본봉 외 1</span></span><span class="pill err">4건</span></li>
+       <li><span><b>서*랑</b> E013<br><span class="note">호봉, 본봉, 지급본봉</span></span><span class="pill err">3건</span></li>
+       <li><span><b>백*담</b> E021<br><span class="note">발령 있으나 대장 없음</span></span><span class="pill err">1건</span></li>
+       <li><span><b>고*름</b> E023<br><span class="note">전월 대장에 없음</span></span><span class="pill sus">1건</span></li>
+      </ul>
+      <div class="detail">
+       <p class="phone-only note">휴대전화 폭에서는 사람을 누르면 아래에 상세가 열립니다.</p>
+       <div class="card">
+        <h3>권*람 E015 · 퇴직 2026-12-20</h3>
+        <div class="item"><div class="item-grid">
+         <div><p><span class="pill err">오류</span> <b>근무일수</b></p>
+          <dl class="kv"><dt>기대값</dt><dd>19일</dd><dt>대장값</dt><dd>20일</dd></dl>
+          <div class="calc">12-01~12-19 = 19일 (퇴직일 당일 제외)</div></div>
+         <div><label class="lbl">확인 결과</label><select class="t"><option>대장 정정</option></select>
+          <label class="lbl" style="margin-top:8px">사유</label><input class="t" value="퇴직일 반영 누락"></div>
+        </div></div>
+        <div class="item"><div class="item-grid">
+         <div><p><span class="pill err">오류</span> <b>지급본봉</b></p>
+          <dl class="kv"><dt>기대값</dt><dd>1,988,258원</dd><dt>대장값</dt><dd>2,092,903원</dd><dt>차이</dt><dd><b>+104,645원</b></dd></dl>
+          <div class="calc">3,244,000원 × 19일 ÷ 31일, 1원 미만 절사</div></div>
+         <div><label class="lbl">확인 결과</label><select class="t"><option>고르세요</option></select>
+          <label class="lbl" style="margin-top:8px">사유</label><input class="t" placeholder="사유"></div>
+        </div></div>
+        <p style="margin-top:8px"><button class="btn w">다음 사람: 한*이</button></p>
+       </div>
+      </div>
+     </div>
+    </div>
+   </div></div>
+   <dl class="pros"><dt>좋은 점</dt><dd>남은 일과 가장 중요한 버튼이 맨 위에 있습니다. 한 사람의 항목과 근거를 함께 보고 바로 적습니다. 표가 넓지 않아 옆으로 넘기지 않습니다.</dd>
+   <dt>아쉬운 점</dt><dd>처음 쓸 때는 자료 넣기 화면이 따로 필요합니다(맨 위 한 줄을 펼친 모습). 휴대전화 폭에서는 목록과 상세를 오가야 합니다.</dd></dl>
+  </article>
+
+  <!-- ================= 안 C ================= -->
+  <article class="design">
+   <header><span class="tag">안 C</span> <b>한 장 흐름과 아래 고정 버튼</b>
+    <p class="note">탭이 없는 한 장짜리 화면입니다. 1 파일, 2 요약, 3 확인할 항목, 4 체크리스트 순서로 내려갑니다. 화면 아래에 지금 할 일 버튼이 늘 붙어 있습니다. 항목은 좁은 표로 보이고, 누르면 펼쳐집니다.</p></header>
+   <div class="frame"><div class="m C">
+    <div class="bar"><b>급여 대장 검증</b><span>2026년 12월</span></div>
+    <div class="layout">
+     <nav class="toc" aria-label="차례"><ol><li>파일</li><li>요약</li><li class="on">확인할 항목</li><li>체크리스트</li></ol></nav>
+     <div class="body">
+      <div class="sec">
+       <div class="num-h"><span>1</span><h3>파일</h3></div>
+       <ul class="files">
+        <li><span>당월 급여 대장 <span class="pill ok">넣음</span></span><button class="btn sm">바꾸기</button></li>
+        <li><span>인사 발령 내역 <span class="pill ok">넣음</span></span><button class="btn sm">바꾸기</button></li>
+        <li><span>봉급표 <span class="pill ok">넣음</span></span><button class="btn sm">바꾸기</button></li>
+        <li><span>전월 급여 대장 <span class="pill sus">아직</span></span><button class="btn sm">넣기</button></li>
+       </ul>
+      </div>
+      <div class="sec">
+       <div class="num-h"><span>2</span><h3>요약</h3></div>
+       <div class="sum"><span><b>23명</b> 검증</span><span class="pill err">오류 7명</span><span class="pill sus">의심 2명</span><span class="pill ok">정상 14명</span><span>대장 누락 1명</span></div>
+      </div>
+      <div class="sec">
+       <div class="num-h"><span>3</span><h3>확인할 항목 (17건 남음)</h3></div>
+       <details open><summary><span><b>권*람</b> 지급본봉</span><span class="hide-phone note">E015 · 오류</span><span class="num">+104,645원</span><span class="st pill sus">남음</span></summary>
+        <div class="in">
+         <dl class="kv"><dt>기대값</dt><dd>1,988,258원</dd><dt>대장값</dt><dd>2,092,903원</dd></dl>
+         <div class="calc">3,244,000원 × 19일 ÷ 31일 (퇴직 12-20, 당일 제외)</div>
+         <label class="lbl">확인 결과</label><select class="t"><option>고르세요</option></select>
+         <label class="lbl" style="margin-top:8px">사유</label><input class="t" placeholder="사유">
+        </div></details>
+       <details><summary><span><b>권*람</b> 근무일수</span><span class="hide-phone note">E015 · 오류</span><span class="num">+1일</span><span class="st pill ok">끝</span></summary></details>
+       <details><summary><span><b>한*이</b> 직급</span><span class="hide-phone note">E011 · 오류</span><span class="num">6급→7급</span><span class="st pill sus">남음</span></summary></details>
+       <details><summary><span><b>송*희</b> 기여금</span><span class="hide-phone note">E018 · 오류</span><span class="num">+1,000원</span><span class="st pill sus">남음</span></summary></details>
+      </div>
+      <div class="sec">
+       <div class="num-h"><span>4</span><h3>체크리스트</h3></div>
+       <p class="note">검증일, 담당자, 항목별 확인 (아래로 이어짐)</p>
+      </div>
+     </div>
+    </div>
+    <div class="sticky"><span><b>17건</b> 남음</span><button class="btn p">결과 엑셀 내려받기</button></div>
+   </div></div>
+   <dl class="pros"><dt>좋은 점</dt><dd>지금 할 일 버튼이 언제나 화면 아래에 있습니다. 탭이 없어 휴대전화에서도 이름이 쪼개지지 않습니다. 인쇄하면 한 장 보고서처럼 나옵니다.</dd>
+   <dt>아쉬운 점</dt><dd>항목을 하나씩 펼쳐야 근거가 보입니다. 페이지가 길어 체크리스트까지 내려가려면 스크롤이 많습니다.</dd></dl>
+  </article>
+ </div>
+</div>
+<script>
+const ds=document.getElementById("designs");
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{
+ document.documentElement.style.setProperty("--fw",b.dataset.w);
+ document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+ ds.classList.toggle("pc",b.dataset.w!=="375px")});
+</script>
+</body>
+</html>
